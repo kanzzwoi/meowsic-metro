@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -282,10 +283,12 @@ private fun RecapEmpty(onDismiss: () -> Unit) {
                 color = Color.White,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
+                letterSpacing = 0.sp
             )
             Spacer(Modifier.height(16.dp))
             TextButton(onClick = onDismiss) {
-                Text(text = "Tutup", color = Color.White)
+                Text(text = "Tutup", color = Color.White,
+                    letterSpacing = 0.sp)
             }
             Spacer(Modifier.weight(1f))
         }
@@ -582,6 +585,7 @@ private fun RecapPill(
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = Color.White,
+            letterSpacing = 0.sp
         )
     }
 }
@@ -655,6 +659,7 @@ private fun RecapClosingSlide() {
                 color = Color.White,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
+                letterSpacing = 0.sp
             )
             Spacer(Modifier.weight(1f))
             RecapWatermarkFooter()
@@ -685,12 +690,14 @@ private fun RecapWatermarkFooter() {
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = Color.White,
+            letterSpacing = 0.sp
         )
         Spacer(Modifier.weight(1f))
         Text(
             text = RECAP_WEBSITE,
             style = MaterialTheme.typography.bodySmall,
             color = Color.White.copy(alpha = 0.75f),
+            letterSpacing = 0.sp
         )
     }
 }
@@ -700,7 +707,7 @@ private fun RecapWatermarkFooter() {
  * Black 115sp, #9CA3AF, rata tengah, ujung atas di y=5dp mockup).
  * Mockup menempelkan hasil crop kotak glyph-nya; Compose Text
  * menyisakan ascent font di atas cap, jadi offset dikompensasi
- * (-8dp) supaya ujung hurufnya tetap di dekat y=5dp.
+ * (-13dp) supaya ujung hurufnya tetap di dekat y=5dp.
  */
 @Composable
 private fun BoxScope.RecapYearWatermark(year: Int) {
@@ -713,7 +720,8 @@ private fun BoxScope.RecapYearWatermark(year: Int) {
         modifier =
             Modifier
                 .align(Alignment.TopCenter)
-                .offset(y = (-8).dp),
+                .offset(y = (-13).dp),
+        letterSpacing = 0.sp
     )
 }
 
@@ -735,6 +743,7 @@ private fun BoxScope.RecapListHeader(
             Modifier
                 .align(Alignment.TopStart)
                 .offset(x = 20.dp, y = 59.dp),
+        letterSpacing = 0.sp
     )
     Text(
         text = subtitle,
@@ -747,6 +756,7 @@ private fun BoxScope.RecapListHeader(
             Modifier
                 .align(Alignment.TopStart)
                 .offset(x = 20.dp, y = 90.dp),
+        letterSpacing = 0.sp
     )
 }
 
@@ -779,6 +789,7 @@ private fun BoxScope.RecapStackedFooter() {
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 16.sp,
                 color = RECAP_INK,
+                letterSpacing = 0.sp
             )
             Text(
                 text = RECAP_WEBSITE,
@@ -786,6 +797,7 @@ private fun BoxScope.RecapStackedFooter() {
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
                 color = RECAP_GRAY,
+                letterSpacing = 0.sp
             )
         }
     }
@@ -909,7 +921,7 @@ private fun RecapTopListRow(
         Box(
             modifier =
                 Modifier
-                    .width(62.dp)
+                    .width(35.dp)
                     .fillMaxHeight(),
             contentAlignment = Alignment.Center,
         ) {
@@ -919,8 +931,10 @@ private fun RecapTopListRow(
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 27.sp,
                 color = RECAP_INK,
+                letterSpacing = 0.sp
             )
         }
+        Spacer(Modifier.width(7.5.dp))
         Box(
             modifier =
                 Modifier
@@ -945,6 +959,7 @@ private fun RecapTopListRow(
                 color = RECAP_INK,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                letterSpacing = 0.sp
             )
             Spacer(Modifier.height(3.dp))
             Text(
@@ -954,6 +969,7 @@ private fun RecapTopListRow(
                 color = subtitleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                letterSpacing = 0.sp
             )
         }
         if (trailing != null) {
@@ -968,6 +984,7 @@ private fun RecapTopListRow(
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 15.sp,
                     color = RECAP_INK,
+                    letterSpacing = 0.sp
                 )
             }
         }
@@ -1060,6 +1077,7 @@ private fun RecapStat(
             color = RECAP_GRAY,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            letterSpacing = 0.sp
         )
         Spacer(Modifier.height(2.dp))
         Text(
@@ -1070,6 +1088,7 @@ private fun RecapStat(
             color = RECAP_INK,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            letterSpacing = 0.sp
         )
     }
 }
@@ -1157,6 +1176,7 @@ private fun RecapAlbumHeroCard(
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 11.sp,
                 color = RECAP_GRAY,
+                letterSpacing = 0.sp
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -1168,6 +1188,7 @@ private fun RecapAlbumHeroCard(
                 color = RECAP_INK,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                letterSpacing = 0.sp
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -1177,6 +1198,7 @@ private fun RecapAlbumHeroCard(
                 color = RECAP_GRAY,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                letterSpacing = 0.sp
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -1185,6 +1207,7 @@ private fun RecapAlbumHeroCard(
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 12.sp,
                 color = RECAP_INK,
+                letterSpacing = 0.sp
             )
         }
     }
@@ -1225,6 +1248,7 @@ private fun RecapAlbumGridCard(
             fontSize = 20.sp,
             color = RECAP_INK,
             modifier = Modifier.offset(x = 58.dp, y = 12.dp),
+            letterSpacing = 0.sp
         )
         Text(
             text = "${album.playCount}x",
@@ -1233,6 +1257,7 @@ private fun RecapAlbumGridCard(
             fontSize = 11.sp,
             color = RECAP_GRAY,
             modifier = Modifier.offset(x = 58.dp, y = 35.dp),
+            letterSpacing = 0.sp
         )
         Text(
             text = album.title,
@@ -1246,6 +1271,7 @@ private fun RecapAlbumGridCard(
                 Modifier
                     .offset(x = 8.dp, y = 61.dp)
                     .width(138.dp),
+            letterSpacing = 0.sp
         )
         Text(
             text = album.artist,
@@ -1258,6 +1284,7 @@ private fun RecapAlbumGridCard(
                 Modifier
                     .offset(x = 8.dp, y = 79.dp)
                     .width(138.dp),
+            letterSpacing = 0.sp
         )
     }
 }
@@ -1289,9 +1316,11 @@ private fun RecapReceiptSlide(data: RecapData) {
                 text = RECAP_COVER_BRAND,
                 fontFamily = RecapArchivoBlack,
                 fontSize = 30.sp,
+                lineHeight = 36.sp,
                 color = RECAP_INK,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
+                letterSpacing = 0.sp
             )
             Spacer(Modifier.height(3.dp))
             Text(
@@ -1299,23 +1328,29 @@ private fun RecapReceiptSlide(data: RecapData) {
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
+                lineHeight = 16.sp,
                 color = RECAP_INK,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
+                letterSpacing = 0.sp
             )
             Spacer(Modifier.height(10.dp))
             Text(
                 text = "ORDER #0001 FOR $name",
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
+                lineHeight = 15.sp,
                 color = RECAP_INK,
+                letterSpacing = 0.sp
             )
             Spacer(Modifier.height(3.dp))
             Text(
                 text = dateText,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
+                lineHeight = 15.sp,
                 color = RECAP_INK,
+                letterSpacing = 0.sp
             )
             Spacer(Modifier.height(6.dp))
             RecapDashedLine()
@@ -1326,53 +1361,68 @@ private fun RecapReceiptSlide(data: RecapData) {
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
+                    lineHeight = 15.sp,
                     color = RECAP_INK,
-                    modifier = Modifier.width(35.dp),
+                    modifier = Modifier.width(30.dp),
+                    letterSpacing = 0.sp
                 )
                 Text(
                     text = "ITEM",
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
+                    lineHeight = 15.sp,
                     color = RECAP_INK,
                     modifier = Modifier.weight(1f),
+                    letterSpacing = 0.sp
                 )
                 Text(
                     text = "AMT",
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.width(34.dp),
                     color = RECAP_INK,
+                    letterSpacing = 0.sp
                 )
             }
             Spacer(Modifier.height(3.dp))
             RecapDashedLine()
             Spacer(Modifier.height(9.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 songs.forEachIndexed { index, song ->
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "%02d".format(index + 1),
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.5.sp,
+                            fontSize = 9.5.sp,
+                            lineHeight = 12.sp,
                             color = RECAP_INK,
-                            modifier = Modifier.width(35.dp),
+                            modifier = Modifier.width(30.dp),
+                            letterSpacing = 0.sp
                         )
                         Text(
                             text = "${song.title} - ${song.artist}".uppercase(Locale.ENGLISH),
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.5.sp,
-                            lineHeight = 13.5.sp,
+                            fontSize = 9.5.sp,
+                            lineHeight = 12.sp,
                             color = RECAP_INK,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
+                            letterSpacing = 0.sp
                         )
                         Text(
                             text = formatReceiptDuration(song.durationSeconds),
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.5.sp,
+                            fontSize = 9.5.sp,
+                            lineHeight = 12.sp,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.width(34.dp),
                             color = RECAP_INK,
+                            letterSpacing = 0.sp
                         )
                     }
                 }
@@ -1385,14 +1435,18 @@ private fun RecapReceiptSlide(data: RecapData) {
                     text = "ITEM COUNT:",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,
+                    lineHeight = 15.sp,
                     color = RECAP_INK,
                     modifier = Modifier.weight(1f),
+                    letterSpacing = 0.sp
                 )
                 Text(
                     text = "${songs.size}",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,
+                    lineHeight = 15.sp,
                     color = RECAP_INK,
+                    letterSpacing = 0.sp
                 )
             }
             Spacer(Modifier.height(4.dp))
@@ -1401,14 +1455,18 @@ private fun RecapReceiptSlide(data: RecapData) {
                     text = "TOTAL:",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,
+                    lineHeight = 15.sp,
                     color = RECAP_INK,
                     modifier = Modifier.weight(1f),
+                    letterSpacing = 0.sp
                 )
                 Text(
                     text = formatReceiptDuration(totalSeconds),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,
+                    lineHeight = 15.sp,
                     color = RECAP_INK,
+                    letterSpacing = 0.sp
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -1418,21 +1476,27 @@ private fun RecapReceiptSlide(data: RecapData) {
                 text = "CARD #: **** **** **** ${data.year}",
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
+                lineHeight = 15.sp,
                 color = RECAP_INK,
+                letterSpacing = 0.sp
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = "AUTH CODE: $RECAP_RECEIPT_AUTH_CODE",
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
+                lineHeight = 15.sp,
                 color = RECAP_INK,
+                letterSpacing = 0.sp
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = "CARDHOLDER: $name",
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
+                lineHeight = 15.sp,
                 color = RECAP_INK,
+                letterSpacing = 0.sp
             )
             Spacer(Modifier.height(9.dp))
             Text(
@@ -1440,9 +1504,11 @@ private fun RecapReceiptSlide(data: RecapData) {
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
+                lineHeight = 16.sp,
                 color = RECAP_INK,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
+                letterSpacing = 0.sp
             )
             Spacer(Modifier.height(8.dp))
             RecapBarcode(
@@ -1454,9 +1520,11 @@ private fun RecapReceiptSlide(data: RecapData) {
                 text = RECAP_RECEIPT_BARCODE_TEXT,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
+                lineHeight = 14.sp,
                 color = RECAP_INK,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
+                letterSpacing = 0.sp
             )
         }
     }
@@ -1561,6 +1629,7 @@ private fun RecapSummarySlide(data: RecapData) {
                         fontWeight = FontWeight.Bold,
                         fontSize = 9.sp,
                         color = RECAP_INK,
+                        letterSpacing = 0.sp
                     )
                     Spacer(Modifier.height(8.dp))
                     Box(
@@ -1573,7 +1642,8 @@ private fun RecapSummarySlide(data: RecapData) {
                             fontSize = 42.sp,
                             color = RECAP_YEAR_BLUE,
                             maxLines = 1,
-                            modifier = Modifier.rotate(90f),
+                            modifier = Modifier.requiredWidth(120.dp).rotate(90f),
+                            letterSpacing = 0.sp
                         )
                     }
                 }
@@ -1615,6 +1685,7 @@ private fun RecapSummarySlide(data: RecapData) {
                         fontFamily = RecapManrope,
                         fontSize = 13.sp,
                         color = RECAP_MUTED,
+                        letterSpacing = 0.sp
                     )
                     Spacer(Modifier.height(2.dp))
                     RecapSummaryMinutes(value = formatRecapTotalMinutes(data.totalTimeMs))
@@ -1626,6 +1697,7 @@ private fun RecapSummarySlide(data: RecapData) {
                         fontFamily = RecapManrope,
                         fontSize = 13.sp,
                         color = RECAP_MUTED,
+                        letterSpacing = 0.sp
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -1636,6 +1708,7 @@ private fun RecapSummarySlide(data: RecapData) {
                         color = RECAP_INK,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        letterSpacing = 0.sp
                     )
                 }
             }
@@ -1661,6 +1734,7 @@ private fun RecapSummarySlide(data: RecapData) {
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 16.sp,
                         color = RECAP_INK,
+                        letterSpacing = 0.sp
                     )
                     Text(
                         text = RECAP_WEBSITE,
@@ -1668,6 +1742,7 @@ private fun RecapSummarySlide(data: RecapData) {
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
                         color = RECAP_INK,
+                        letterSpacing = 0.sp
                     )
                 }
             }
@@ -1695,6 +1770,7 @@ private fun RecapSummaryMinutes(value: String) {
                 fontSize = (fontSize.value * 0.9f).sp
             }
         },
+        letterSpacing = 0.sp
     )
 }
 
@@ -1749,6 +1825,7 @@ private fun RecapSummaryRankColumn(
             color = RECAP_MUTED,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            letterSpacing = 0.sp
         )
         Spacer(Modifier.height(7.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1763,6 +1840,7 @@ private fun RecapSummaryRankColumn(
                         fontSize = 13.sp,
                         color = RECAP_INK,
                         modifier = Modifier.width(18.dp),
+                        letterSpacing = 0.sp
                     )
                     Spacer(Modifier.width(3.dp))
                     Text(
@@ -1773,6 +1851,7 @@ private fun RecapSummaryRankColumn(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
+                        letterSpacing = 0.sp
                     )
                 }
             }
