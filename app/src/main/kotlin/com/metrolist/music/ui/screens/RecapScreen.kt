@@ -1597,11 +1597,23 @@ private fun encodeCode128Bitmap(
 
 /**
  * Slide 5 — ringkasan, geometri persis mockup v17: konten dipusatkan
- * vertikal di kotak 9:16. Strip tahun 38dp (tanggal "dd MMM" biru tua
- * tebal 10sp di atas, tahun Archivo Black biru tua #1E3A8A vertikal
- * arah B — angka 2 di BAWAH, ngadep kiri (rotate(-90f)), tinta
- * bottom-align ke ujung foto), foto KOTAK 141dp, dua kolom (lagu KIRI
- * / artis KANAN, rank "1.", judul 1 baris + "...", Space Grotesk
+ * vertikal di kotak 9:16. Strip tahun 38dp: tanggal "dd MMM" biru tua
+ * tebal 10sp NEMPEL di atas tahun, tahun Archivo Black biru tua
+ * #1E3A8A vertikal arah B — angka 2 di BAWAH, ngadep kiri
+ * (rotate(-90f)), tinta bawahnya PAS di ujung bawah foto.
+ *
+ * Mekanismenya (jangan diubah sembarangan — debug87 meleset 15dp
+ * karena dua hal ini): (1) strip Column fillMaxHeight +
+ * Arrangement.Bottom, jadi blok tanggal+tahun nempel ke BAWAH setinggi
+ * foto, bukan ke atas; (2) lineHeight EKSPLISIT di tanggal (10sp) dan
+ * tahun (42sp) — Text tanpa lineHeight mewarisi lineHeight 24sp dari
+ * MaterialTheme bodyLarge (kebocoran yang sama kayak letterSpacing
+ * 0.5sp di debug86): tanggal 10sp dapat kotak baris 24dp, dorong
+ * tahun 15dp ke bawah + celah tanggal-tahun jadi 23dp. (3) Box tahun
+ * 108dp = lebar tinta "2026" persis (terukur 108.5dp dari file fontnya), textAlign Center
+ * biar pusat tinta = pusat kotak — tanpa Center, tinta geser 4dp ke
+ * bawah habis di-rotate. Foto KOTAK 141dp, dua kolom (lagu KIRI /
+ * artis KANAN, rank "1.", judul 1 baris + "...", Space Grotesk
  * Bold), statistik (menit auto-shrink + Total Lagu), footer tumpuk
  * di KIRI. Footer ini MENGGANTIKAN watermark slide — unduhan tidak
  * menggambar watermark tambahan (lihat downloadRecapImage).
@@ -1628,28 +1640,32 @@ private fun RecapSummarySlide(data: RecapData) {
                         .padding(horizontal = 16.dp),
             ) {
                 Column(
-                    modifier = Modifier.width(38.dp),
+                    modifier = Modifier.width(38.dp).fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom,
                 ) {
                     Text(
                         text = dateText,
                         fontFamily = RecapSpaceGrotesk,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp,
+                        lineHeight = 10.sp,
                         color = RECAP_YEAR_BLUE,
                         letterSpacing = 0.sp
                     )
                     Spacer(Modifier.height(4.dp))
                     Box(
-                        modifier = Modifier.size(38.dp, 122.dp),
+                        modifier = Modifier.size(38.dp, 108.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = "${data.year}",
                             fontFamily = RecapArchivoBlack,
                             fontSize = 42.sp,
+                            lineHeight = 42.sp,
                             color = RECAP_YEAR_BLUE,
                             maxLines = 1,
+                            textAlign = TextAlign.Center,
                             modifier = Modifier.requiredWidth(120.dp).rotate(-90f),
                             letterSpacing = 0.sp
                         )
