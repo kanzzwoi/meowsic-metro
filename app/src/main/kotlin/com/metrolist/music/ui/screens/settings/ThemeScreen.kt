@@ -60,7 +60,9 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,6 +87,7 @@ import coil3.request.ImageRequest
 import com.materialkolor.PaletteStyle
 import com.materialkolor.rememberDynamicColorScheme
 import com.metrolist.music.R
+import com.metrolist.music.constants.CustomWallpaperFileKey
 import com.metrolist.music.constants.CustomWallpaperFileName
 import com.metrolist.music.constants.DarkModeKey
 import com.metrolist.music.constants.DynamicThemeKey
@@ -419,7 +422,14 @@ fun ThemeControls(
                 rememberPreference(WallpaperStyleKey, defaultValue = "blue")
             val context = LocalContext.current
             val cropTitle = stringResource(R.string.wallpaper_crop_title)
-            val customWallpaperFile = File(context.filesDir, CustomWallpaperFileName)
+            // Nama file wallpaper kustom tersimpan di DataStore, jadi ganti
+            // foto = ganti nilai preferensi = semua layar yang baca ikut
+            // recompose dan Coil load file yang baru.
+            val (customWallpaperName, onCustomWallpaperNameChange) =
+                rememberPreference(CustomWallpaperFileKey, defaultValue = CustomWallpaperFileName)
+            val customWallpaperFile = File(context.filesDir, customWallpaperName)
+            // Nama file tujuan crop yang sedang jalan; dibaca callback crop.
+            var pendingCustomWallpaperName by remember { mutableStateOf<String?>(null) }
             // Warna toolbar crop + status bar gelap/terang dihitung di sini
             // (konteks Composable) karena callback launcher di bawah bukan
             // Composable dan tidak boleh memanggil isSystemInDarkTheme /
@@ -434,6 +444,15 @@ fun ThemeControls(
                 rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
                     if (res.resultCode == android.app.Activity.RESULT_OK) {
                         res.data?.let { UCrop.getOutput(it) }?.let {
+                            val newName = pendingCustomWallpaperName
+                            if (newName != null) {
+                                // Hapus file lama biar tidak menumpuk.
+                                if (newName != customWallpaperName) {
+                                    File(context.filesDir, customWallpaperName).takeIf { it.exists() }?.delete()
+                                }
+                                onCustomWallpaperNameChange(newName)
+                                pendingCustomWallpaperName = null
+                            }
                             onWallpaperStyleChange("custom")
                         }
                     }
@@ -441,11 +460,16 @@ fun ThemeControls(
             val pickLauncher =
                 rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
                     uri?.let { sourceUri ->
+                        // Nama file baru tiap ganti foto: path baru = cache Coil
+                        // (memory + disk) ikut baru, dan preferensi di atas
+                        // berubah sehingga MainActivity ikut recompose.
+                        val newName = "custom_wallpaper_${System.currentTimeMillis()}.jpg"
+                        val destFile = File(context.filesDir, newName)
                         val destUri =
                             FileProvider.getUriForFile(
                                 context,
                                 "${context.packageName}.FileProvider",
-                                customWallpaperFile,
+                                destFile,
                             )
                         val options =
                             UCrop.Options().apply {
@@ -468,6 +492,7 @@ fun ThemeControls(
                                 .getIntent(context)
                         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                        pendingCustomWallpaperName = newName
                         cropLauncher.launch(intent)
                     }
                 }

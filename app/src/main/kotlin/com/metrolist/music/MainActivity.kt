@@ -140,6 +140,7 @@ import com.metrolist.innertube.models.WatchEndpoint
 import com.metrolist.music.constants.AppBarHeight
 import com.metrolist.music.constants.AppLanguageKey
 import com.metrolist.music.constants.CheckForUpdatesKey
+import com.metrolist.music.constants.CustomWallpaperFileKey
 import com.metrolist.music.constants.CustomWallpaperFileName
 import com.metrolist.music.constants.WallpaperStyleKey
 import com.metrolist.music.constants.DarkModeKey
@@ -825,9 +826,10 @@ class MainActivity : FragmentActivity() {
                 "custom" -> R.drawable.meowsic_background
                 else -> R.drawable.meowsic_background
             }
+        val customWallpaperName by rememberPreference(CustomWallpaperFileKey, defaultValue = CustomWallpaperFileName)
         val customWallpaperFile: File? =
             if (wallpaperStylePref == "custom") {
-                File(this@MainActivity.filesDir, CustomWallpaperFileName).takeIf { it.exists() }
+                File(this@MainActivity.filesDir, customWallpaperName).takeIf { it.exists() }
             } else {
                 null
             }

@@ -24,6 +24,7 @@ val PureBlackKey = booleanPreferencesKey("pureBlack")
 val LiquidBackgroundKey = booleanPreferencesKey("liquidBackground")
 val WallpaperStyleKey = stringPreferencesKey("wallpaperStyle")
 const val CustomWallpaperFileName = "custom_wallpaper.jpg"
+val CustomWallpaperFileKey = stringPreferencesKey("customWallpaperFile")
 val ActiveFontIdKey = stringPreferencesKey("activeFontId")
 val CustomFontFileKey = stringPreferencesKey("customFontFile")
 val CustomFontNameKey = stringPreferencesKey("customFontName")

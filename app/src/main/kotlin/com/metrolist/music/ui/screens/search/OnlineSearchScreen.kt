@@ -77,6 +77,7 @@ import com.metrolist.music.constants.AutoRadioQueueKey
 import com.metrolist.music.constants.RecentPlayedSearchSongsKey
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.metrolist.music.constants.CustomWallpaperFileKey
 import com.metrolist.music.constants.CustomWallpaperFileName
 import com.metrolist.music.constants.WallpaperStyleKey
 import com.metrolist.music.constants.SuggestionItemHeight
@@ -155,9 +156,10 @@ fun OnlineSearchScreen(
                 "black" -> null
                 else -> R.drawable.meowsic_background
             }
+        val customWallpaperName by rememberPreference(CustomWallpaperFileKey, defaultValue = CustomWallpaperFileName)
         val customWallpaperFile: java.io.File? =
             if (wallpaperStylePref == "custom") {
-                java.io.File(context.filesDir, CustomWallpaperFileName).takeIf { it.exists() }
+                java.io.File(context.filesDir, customWallpaperName).takeIf { it.exists() }
             } else {
                 null
             }
