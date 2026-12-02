@@ -1633,11 +1633,17 @@ private fun RecapSummarySlide(data: RecapData) {
         ) {
             Spacer(Modifier.weight(1f))
             // Blok foto: strip tahun + foto lagu #1 + foto artis #1.
+            // Arrangement.Center: isi baris ini lebarnya tetap (38+141+8
+            // +141 = 328dp + padding 32dp = 360dp), jadi di HP yang
+            // slide-nya lebih lebar dari 360dp (mis. 411dp) baris foto
+            // tetap di tengah, bukan nempel kiri. Di HP 360dp tidak ada
+            // yang berubah (isi sudah pas penuh).
             Row(
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.Center,
             ) {
                 Column(
                     modifier = Modifier.width(38.dp).fillMaxHeight(),
