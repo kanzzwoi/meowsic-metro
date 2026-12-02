@@ -827,7 +827,7 @@ class MainActivity : FragmentActivity() {
             }
         val customWallpaperFile: File? =
             if (wallpaperStylePref == "custom") {
-                File(LocalContext.current.filesDir, CustomWallpaperFileName).takeIf { it.exists() }
+                File(this@MainActivity.filesDir, CustomWallpaperFileName).takeIf { it.exists() }
             } else {
                 null
             }

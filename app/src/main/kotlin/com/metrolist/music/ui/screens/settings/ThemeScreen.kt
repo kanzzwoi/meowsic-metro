@@ -420,13 +420,20 @@ fun ThemeControls(
             val context = LocalContext.current
             val cropTitle = stringResource(R.string.wallpaper_crop_title)
             val customWallpaperFile = File(context.filesDir, CustomWallpaperFileName)
+            // Warna toolbar crop + status bar gelap/terang dihitung di sini
+            // (konteks Composable) karena callback launcher di bawah bukan
+            // Composable dan tidak boleh memanggil isSystemInDarkTheme /
+            // MaterialTheme langsung.
+            val cropDarkTheme = darkMode == DarkMode.ON || (darkMode == DarkMode.AUTO && isSystemInDarkTheme())
+            val cropSurfaceColor = MaterialTheme.colorScheme.surface
+            val cropInverseSurfaceColor = MaterialTheme.colorScheme.inverseSurface
 
             // Crop wallpaper kustom ke 9:16 dulu sebelum dipakai, supaya
             // foto 1:1 (atau rasio lain) tidak ketarik/molor di layar.
             val cropLauncher =
                 rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
                     if (res.resultCode == android.app.Activity.RESULT_OK) {
-                        UCrop.getOutput(res.data)?.let {
+                        res.data?.let { UCrop.getOutput(it) }?.let {
                             onWallpaperStyleChange("custom")
                         }
                     }
@@ -446,13 +453,11 @@ fun ThemeControls(
                                 setCompressionQuality(90)
                                 setHideBottomControls(true)
                                 setToolbarTitle(cropTitle)
-                                setStatusBarLight(
-                                    !(darkMode == DarkMode.ON || (darkMode == DarkMode.AUTO && isSystemInDarkTheme())),
-                                )
-                                setToolbarColor(MaterialTheme.colorScheme.surface.toArgb())
-                                setToolbarWidgetColor(MaterialTheme.colorScheme.inverseSurface.toArgb())
-                                setRootViewBackgroundColor(MaterialTheme.colorScheme.surface.toArgb())
-                                setLogoColor(MaterialTheme.colorScheme.surface.toArgb())
+                                setStatusBarLight(!cropDarkTheme)
+                                setToolbarColor(cropSurfaceColor.toArgb())
+                                setToolbarWidgetColor(cropInverseSurfaceColor.toArgb())
+                                setRootViewBackgroundColor(cropSurfaceColor.toArgb())
+                                setLogoColor(cropSurfaceColor.toArgb())
                             }
                         val intent =
                             UCrop
