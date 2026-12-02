@@ -1602,15 +1602,16 @@ private fun encodeCode128Bitmap(
  * #1E3A8A vertikal arah B — angka 2 di BAWAH, ngadep kiri
  * (rotate(-90f)), tinta bawahnya PAS di ujung bawah foto.
  *
- * Mekanismenya (jangan diubah sembarangan — debug87 meleset 15dp
- * karena dua hal ini): (1) strip Column fillMaxHeight +
- * Arrangement.Bottom, jadi blok tanggal+tahun nempel ke BAWAH setinggi
- * foto, bukan ke atas; (2) lineHeight EKSPLISIT di tanggal (10sp) dan
- * tahun (42sp) — Text tanpa lineHeight mewarisi lineHeight 24sp dari
+ * Mekanismenya: (1) strip Column tingginya DIPATOK 141dp (= tinggi
+ * foto) — JANGAN pakai fillMaxHeight() di dalam Row: di Compose itu
+ * bikin Row-nya ikut melar setinggi kotak slide, foto nempel di atas,
+ * tahun jatuh ke bawah, dan daftar/statistik/footer kedodor keluar
+ * layar (itu yang terjadi di debug88); (2) lineHeight EKSPLISIT di tanggal (10sp) dan
+ * tahun (49sp) — Text tanpa lineHeight mewarisi lineHeight 24sp dari
  * MaterialTheme bodyLarge (kebocoran yang sama kayak letterSpacing
  * 0.5sp di debug86): tanggal 10sp dapat kotak baris 24dp, dorong
  * tahun 15dp ke bawah + celah tanggal-tahun jadi 23dp. (3) Box tahun
- * 108dp = lebar tinta "2026" persis (terukur 108.5dp dari file fontnya), textAlign Center
+ * 127dp, isi strip 2+10+2+127 = 141dp pas penuh, textAlign Center
  * biar pusat tinta = pusat kotak — tanpa Center, tinta geser 4dp ke
  * bawah habis di-rotate. Foto KOTAK 141dp, dua kolom (lagu KIRI /
  * artis KANAN, rank "1.", judul 1 baris + "...", Space Grotesk
@@ -1652,7 +1653,7 @@ private fun RecapSummarySlide(data: RecapData) {
                 // 126.6dp x 34.9dp dari file fontnya). Isi strip
                 // 2+10+2+127 = 141dp = tinggi foto, pas penuh.
                 Column(
-                    modifier = Modifier.width(38.dp).fillMaxHeight(),
+                    modifier = Modifier.width(38.dp).height(141.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Bottom,
                 ) {
