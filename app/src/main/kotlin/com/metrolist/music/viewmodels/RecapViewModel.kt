@@ -69,7 +69,7 @@ data class RecapAlbum(
 data class RecapData(
     val year: Int,
     // Nama Bersama tersimpan (ListenTogetherUsernameKey, fallback
-    // "Teman") — dipakai struk nota (ORDER FOR / CARDHOLDER).
+    // "human" kalau kosong) — dipakai struk nota (ORDER FOR / CARDHOLDER).
     val username: String,
     val topSongs: List<RecapSong>,
     val totalTimeMs: Long,
@@ -109,7 +109,7 @@ constructor(
         context.dataStore.data
             .map { prefs ->
                 (prefs[HideVideoSongsKey] ?: false) to
-                    (prefs[ListenTogetherUsernameKey]?.takeIf { it.isNotBlank() } ?: "Teman")
+                    (prefs[ListenTogetherUsernameKey]?.takeIf { it.isNotBlank() } ?: "human")
             }.distinctUntilChanged()
             .flatMapLatest { (hideVideoSongs, username) ->
                 database

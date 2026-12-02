@@ -1291,7 +1291,7 @@ private fun RecapAlbumGridCard(
 
 /**
  * Slide 2 — struk NOTA MUSIK ala Receiptify, sesudah slide lagu.
- * Nama dari ListenTogetherUsernameKey (fallback "Teman"), tanggal =
+ * Nama dari ListenTogetherUsernameKey (fallback "human" kalau kosong), tanggal =
  * hari recap dibuka (Inggris kapital), 10 lagu teratas + durasi
  * asli dari DB, TOTAL = jumlah durasi, barcode Code 128 ASLI buat
  * "meowsic.web.id" (ZXing core). Font isi monospace, judul Archivo
