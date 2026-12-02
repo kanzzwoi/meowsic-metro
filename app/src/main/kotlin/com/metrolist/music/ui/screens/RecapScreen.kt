@@ -1645,11 +1645,18 @@ private fun RecapSummarySlide(data: RecapData) {
                         .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.Center,
             ) {
+                // Strip tahun: tanggal di ATAS (rata dengan atas foto),
+                // tahun 49sp mengisi sampai BAWAH (rata dengan bawah
+                // foto). Diukur dari desain user 2026-12-02: foto 141dp,
+                // tinta "2026" 125.5dp x 34.5dp -> font 49sp (tinta
+                // 126.6dp x 34.9dp dari file fontnya). Isi strip
+                // 2+10+2+127 = 141dp = tinggi foto, pas penuh.
                 Column(
                     modifier = Modifier.width(38.dp).fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Bottom,
                 ) {
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = dateText,
                         fontFamily = RecapSpaceGrotesk,
@@ -1659,20 +1666,20 @@ private fun RecapSummarySlide(data: RecapData) {
                         color = RECAP_YEAR_BLUE,
                         letterSpacing = 0.sp
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
                     Box(
-                        modifier = Modifier.size(38.dp, 108.dp),
+                        modifier = Modifier.size(38.dp, 127.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = "${data.year}",
                             fontFamily = RecapArchivoBlack,
-                            fontSize = 42.sp,
-                            lineHeight = 42.sp,
+                            fontSize = 49.sp,
+                            lineHeight = 49.sp,
                             color = RECAP_YEAR_BLUE,
                             maxLines = 1,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.requiredWidth(120.dp).rotate(-90f),
+                            modifier = Modifier.requiredWidth(132.dp).rotate(-90f),
                             letterSpacing = 0.sp
                         )
                     }
