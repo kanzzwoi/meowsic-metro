@@ -48,4 +48,8 @@ data class SongWithStats(
     val songCountListened: Int,
     val timeListened: Long?,
     val isVideo: Boolean = false,
+    // Durasi lagu (detik, dari SongEntity) — dipakai struk nota
+    // (kolom AMT + TOTAL). Tidak ada di query lain yang mengembalikan
+    // SongWithStats, jadi default -1 kalau kolomnya tidak diseleksi.
+    val duration: Int = -1,
 )

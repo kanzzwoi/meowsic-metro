@@ -352,6 +352,8 @@ dependencies {
 
     implementation(libs.timber)
 
+    implementation(libs.zxing.core)
+
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)

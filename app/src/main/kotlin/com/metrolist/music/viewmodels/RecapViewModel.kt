@@ -6,10 +6,13 @@
 package com.metrolist.music.viewmodels
 
 import android.content.Context
+import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.metrolist.innertube.YouTube
 import com.metrolist.music.constants.HideVideoSongsKey
+import com.metrolist.music.constants.ListenTogetherUsernameKey
+import com.metrolist.music.constants.RecapArtistThumbsSquareKey
 import com.metrolist.music.db.MusicDatabase
 import com.metrolist.music.db.entities.SongWithStats
 import com.metrolist.music.utils.dataStore
@@ -36,6 +39,9 @@ data class RecapSong(
     val artist: String,
     val thumbnailUrl: String?,
     val playCount: Int,
+    // Durasi lagu (detik, dari SongEntity; -1 kalau tidak ada) —
+    // dipakai struk nota (kolom AMT + TOTAL).
+    val durationSeconds: Int = -1,
 )
 
 /** Satu artis di Raport Meowsic, beserta lagu teratasnya. */
@@ -61,6 +67,10 @@ data class RecapAlbum(
 
 /** Semua data Raport Meowsic untuk satu tahun. */
 data class RecapData(
+    val year: Int,
+    // Nama Bersama tersimpan (ListenTogetherUsernameKey, fallback
+    // "Teman") — dipakai struk nota (ORDER FOR / CARDHOLDER).
+    val username: String,
     val topSongs: List<RecapSong>,
     val totalTimeMs: Long,
     // Jumlah lagu BERBEDA yang diputar sepanjang tahun (bukan top 10):
@@ -80,6 +90,10 @@ sealed interface RecapUiState {
     data class Ready(val data: RecapData) : RecapUiState
 }
 
+/** Tahun Raport yang sedang berjalan (dipakai rentang query Event
+ * dan tahun vertikal di slide ringkasan — bukan hardcode di UI). */
+private const val RECAP_YEAR = 2026
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class RecapViewModel
@@ -93,24 +107,27 @@ constructor(
     // 2026, lalu dikelompokkan di memori per lagu/artis/album.
     val recapState: StateFlow<RecapUiState> =
         context.dataStore.data
-            .map { it[HideVideoSongsKey] ?: false }
-            .distinctUntilChanged()
-            .flatMapLatest { hideVideoSongs ->
+            .map { prefs ->
+                (prefs[HideVideoSongsKey] ?: false) to
+                    (prefs[ListenTogetherUsernameKey]?.takeIf { it.isNotBlank() } ?: "Teman")
+            }.distinctUntilChanged()
+            .flatMapLatest { (hideVideoSongs, username) ->
                 database
                     .mostPlayedSongsStats(
-                        fromTimeStamp = LocalDateTime.of(2026, 1, 1, 0, 0),
+                        fromTimeStamp = LocalDateTime.of(RECAP_YEAR, 1, 1, 0, 0),
                         limit = -1,
-                        toTimeStamp = LocalDateTime.of(2027, 1, 1, 0, 0),
+                        toTimeStamp = LocalDateTime.of(RECAP_YEAR + 1, 1, 1, 0, 0),
                     ).map { songs ->
                         buildRecap(
                             if (hideVideoSongs) songs.filter { !it.isVideo } else songs,
+                            username,
                         )
                     }.transform { state ->
                         emit(state)
                         // Foto artis yang belum ada di DB diambil dari
-                        // halaman artisnya (bukan dari lagu), lalu
-                        // disimpan ke DB supaya layar Statistik ikut
-                        // kebagian fotonya.
+                        // hasil search (persegi — lihat
+                        // fetchArtistThumbnail), lalu disimpan ke DB
+                        // supaya layar Statistik ikut kebagian fotonya.
                         if (state is RecapUiState.Ready) {
                             val enriched = enrichArtistThumbnails(state.data)
                             if (enriched != state.data) emit(RecapUiState.Ready(enriched))
@@ -118,7 +135,7 @@ constructor(
                     }
             }.stateIn(viewModelScope, SharingStarted.Lazily, RecapUiState.Loading)
 
-    private fun buildRecap(songs: List<SongWithStats>): RecapUiState {
+    private fun buildRecap(songs: List<SongWithStats>, username: String): RecapUiState {
         if (songs.isEmpty()) return RecapUiState.Empty
 
         val topSongs =
@@ -182,6 +199,8 @@ constructor(
 
         return RecapUiState.Ready(
             RecapData(
+                year = RECAP_YEAR,
+                username = username,
                 topSongs = topSongs,
                 totalTimeMs = songs.sumOf { it.timeListened ?: 0L },
                 // Daftar lengkap 2026 (hasil DAO limit -1), bukan top 10.
@@ -206,12 +225,21 @@ constructor(
     // urutannya: channelId dulu (id YTM asli kalau ada), lalu id
     // kalau bentuknya ID YTM (UC...), terakhir cari artisnya lewat
     // search nama — cara yang sama dengan YouTube.resolveArtistIds.
+    //
+    // Sekali saja (flag RecapArtistThumbsSquareKey): foto yang sudah
+    // tersimpan dari fetch lama ikut di-fetch ulang — fetch lama
+    // (debug69) menyimpan foto header LEBAR, dan tanpa fetch ulang
+    // artis itu tetap ke-zoom di kotak Wrapped meski fetch barunya
+    // sudah benar. Sesudah migrasi sekali jalan, yang di-fetch ulang
+    // hanya thumbnail yang masih kosong, seperti sebelumnya.
     private suspend fun enrichArtistThumbnails(data: RecapData): RecapData =
         withContext(Dispatchers.IO) {
-            if (data.topArtists.none { it.thumbnailUrl.isNullOrBlank() }) return@withContext data
+            val migrated =
+                context.dataStore.data.firstOrNull()?.get(RecapArtistThumbsSquareKey) ?: false
+            if (migrated && data.topArtists.none { it.thumbnailUrl.isNullOrBlank() }) return@withContext data
             val artists =
                 data.topArtists.map { artist ->
-                    if (!artist.thumbnailUrl.isNullOrBlank()) return@map artist
+                    if (migrated && !artist.thumbnailUrl.isNullOrBlank()) return@map artist
                     val (fetchedThumbnail, resolvedChannelId) = fetchArtistThumbnail(artist)
                     if (fetchedThumbnail == null) return@map artist
                     try {
@@ -230,58 +258,68 @@ constructor(
                     }
                     artist.copy(thumbnailUrl = fetchedThumbnail)
                 }
+            if (!migrated) {
+                context.dataStore.edit { it[RecapArtistThumbsSquareKey] = true }
+            }
             data.copy(topArtists = artists)
         }
 
     // Kembalikan (url foto, channel id YTM yang berhasil dipakai).
     // null kalau semua jalur gagal — alasannya ditulis ke playback.log
     // (tag "recap") supaya bisa dibaca, bukan ditebak.
+    //
+    // Foto diambil dari hasil search dulu, BUKAN dari halaman artis:
+    // thumbnail hasil search itu persegi (sama kayak yang tampil di
+    // layar Search), sementara thumbnail halaman artis
+    // (musicImmersiveHeaderRenderer) itu foto header LEBAR — kalau
+    // dipaksa Crop ke kotak 64dp di Wrapped, cuma strip tengahnya yang
+    // kelihatan dan muka artis di pinggir kepotong. Foto lebar cuma
+    // jadi cadangan kalau search tidak ketemu.
     private suspend fun fetchArtistThumbnail(artist: RecapArtist): Pair<String?, String?> {
-        val browseId =
-            artist.channelId?.takeIf { it.isNotBlank() }
-                ?: artist.id.takeIf { it.startsWith("UC") }
-        if (browseId != null) {
-            val thumbnail =
-                YouTube.artist(browseId).getOrNull()?.artist?.thumbnail
-                    ?.takeIf { it.isNotBlank() }
-            if (thumbnail != null) return thumbnail to browseId
-            com.metrolist.music.playback.PlaybackLog.log(
-                "recap",
-                "foto artis ${artist.name}: browse $browseId gagal/kosong, coba search nama",
-            )
-        } else {
-            com.metrolist.music.playback.PlaybackLog.log(
-                "recap",
-                "foto artis ${artist.name}: id=${artist.id} channelId=${artist.channelId} bukan ID YTM, coba search nama",
-            )
-        }
-        // ID lokal (LA...) atau browse gagal: cari artisnya lewat
-        // search nama, persis aturan YouTube.resolveArtistIds
-        // (judul harus sama persis, abaikan kapital).
-        val foundId =
+        // Search nama dulu: judul harus sama persis, abaikan kapital
+        // (aturan yang sama dengan YouTube.resolveArtistIds).
+        // Thumbnail hasil search dipakai langsung — itu versi persegi.
+        val found =
             YouTube.search(artist.name, YouTube.SearchFilter.FILTER_ARTIST)
                 .getOrNull()?.items
                 ?.filterIsInstance<com.metrolist.innertube.models.ArtistItem>()
                 ?.firstOrNull { it.title.trim().equals(artist.name.trim(), ignoreCase = true) }
-                ?.id
-        if (foundId == null) {
+        if (found != null) {
+            val searchThumbnail = found.thumbnail?.takeIf { it.isNotBlank() }
+            if (searchThumbnail != null) return searchThumbnail to found.id
             com.metrolist.music.playback.PlaybackLog.log(
                 "recap",
-                "foto artis ${artist.name}: search nama tidak ketemu",
+                "foto artis ${artist.name}: hasil search ${found.id} tanpa foto, coba browse",
+            )
+        } else {
+            com.metrolist.music.playback.PlaybackLog.log(
+                "recap",
+                "foto artis ${artist.name}: search nama tidak ketemu, coba browse",
+            )
+        }
+        // Cadangan: foto header halaman artis (lebar — bisa ke-zoom
+        // di kotak Wrapped, tapi lebih baik daripada kosong).
+        val browseId =
+            artist.channelId?.takeIf { it.isNotBlank() }
+                ?: artist.id.takeIf { it.startsWith("UC") }
+                ?: found?.id
+        if (browseId == null) {
+            com.metrolist.music.playback.PlaybackLog.log(
+                "recap",
+                "foto artis ${artist.name}: id=${artist.id} channelId=${artist.channelId} bukan ID YTM",
             )
             return null to null
         }
-        if (foundId == browseId) return null to null
         val thumbnail =
-            YouTube.artist(foundId).getOrNull()?.artist?.thumbnail
+            YouTube.artist(browseId).getOrNull()?.artist?.thumbnail
                 ?.takeIf { it.isNotBlank() }
         if (thumbnail == null) {
             com.metrolist.music.playback.PlaybackLog.log(
                 "recap",
-                "foto artis ${artist.name}: browse hasil search $foundId kosong",
+                "foto artis ${artist.name}: browse $browseId gagal/kosong",
             )
         }
-        return thumbnail to foundId
+        return thumbnail to browseId
     }
 
     private fun SongWithStats.toRecapSong() =
@@ -291,5 +329,6 @@ constructor(
             artist = artistName ?: artists.joinToString(", ") { it.name },
             thumbnailUrl = thumbnailUrl,
             playCount = songCountListened,
+            durationSeconds = duration,
         )
 }
