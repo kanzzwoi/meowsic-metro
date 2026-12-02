@@ -152,21 +152,19 @@ private val RECAP_YEAR_BLUE = Color(0xFF1E3A8A)
 private val RECAP_MUTED = Color(0xFF5A5A5A)
 
 /**
- * Font bundel buat Raport (file dari ~/workspace/drafts/fonts — Manrope
- * dan Quicksand itu variable font, jadi tiap weight didaftarkan lewat
- * FontVariation, bukan file terpisah).
+ * Font bundel buat Raport (file dari ~/workspace/drafts/fonts — Space
+ * Grotesk itu variable font, jadi tiap weight didaftarkan lewat
+ * FontVariation, bukan file terpisah). Space Grotesk gantiin Manrope +
+ * Quicksand di semua slide (kecuali tahun/brand = Archivo Black dan
+ * nota = monospace), sesuai mockup v7/v17 yang user setujui.
  */
 private val RecapArchivoBlack = FontFamily(Font(R.font.archivo_black))
-private val RecapManrope =
+private val RecapSpaceGrotesk =
     FontFamily(
-        Font(R.font.manrope, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-        Font(R.font.manrope, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-        Font(R.font.manrope, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
-        Font(R.font.manrope, FontWeight.ExtraBold, variationSettings = FontVariation.Settings(FontVariation.weight(800))),
-    )
-private val RecapQuicksandBold =
-    FontFamily(
-        Font(R.font.quicksand, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+        Font(R.font.space_grotesk, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+        Font(R.font.space_grotesk, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+        Font(R.font.space_grotesk, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+        Font(R.font.space_grotesk, FontWeight.ExtraBold, variationSettings = FontVariation.Settings(FontVariation.weight(800))),
     )
 
 /**
@@ -725,7 +723,9 @@ private fun BoxScope.RecapYearWatermark(year: Int) {
     )
 }
 
-/** Judul + subjudul slide daftar, posisi persis mockup (px / 2). */
+/** Judul + subjudul slide daftar, posisi persis mockup v7 (px / 2):
+ *  di BAWAH watermark "2026" (judul y=97dp, subjudul y=127dp),
+ *  bukan numpang di tengah watermark kayak sebelumnya. */
 @Composable
 private fun BoxScope.RecapListHeader(
     title: String,
@@ -733,7 +733,7 @@ private fun BoxScope.RecapListHeader(
 ) {
     Text(
         text = title,
-        fontFamily = RecapManrope,
+        fontFamily = RecapSpaceGrotesk,
         fontWeight = FontWeight.ExtraBold,
         fontSize = 23.sp,
         color = RECAP_INK,
@@ -742,12 +742,12 @@ private fun BoxScope.RecapListHeader(
         modifier =
             Modifier
                 .align(Alignment.TopStart)
-                .offset(x = 20.dp, y = 59.dp),
+                .offset(x = 20.dp, y = 97.dp),
         letterSpacing = 0.sp
     )
     Text(
         text = subtitle,
-        fontFamily = RecapManrope,
+        fontFamily = RecapSpaceGrotesk,
         fontSize = 12.sp,
         color = RECAP_GRAY,
         maxLines = 1,
@@ -755,7 +755,7 @@ private fun BoxScope.RecapListHeader(
         modifier =
             Modifier
                 .align(Alignment.TopStart)
-                .offset(x = 20.dp, y = 90.dp),
+                .offset(x = 20.dp, y = 127.dp),
         letterSpacing = 0.sp
     )
 }
@@ -763,17 +763,19 @@ private fun BoxScope.RecapListHeader(
 /**
  * Footer tumpuk gaya slide ringkasan (logo + "meowsic" +
  * "meowsic.web.id" di bawahnya), DI TENGAH slide — dipakai slide
- * lagu, artis, dan album (fy=1087px mockup -> y=543dp).
+ * lagu, artis, dan album (fy=1087px mockup -> y=543dp). Slide album
+ * pakai yOffset 571dp: kontennya geser +28dp ikut header v7, jadi
+ * footer ikut turun supaya jarak 13dp dari grid bawah tetap sama.
  */
 @Composable
-private fun BoxScope.RecapStackedFooter() {
+private fun BoxScope.RecapStackedFooter(yOffset: Dp = 543.dp) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
         modifier =
             Modifier
                 .align(Alignment.TopCenter)
-                .offset(y = 543.dp)
+                .offset(y = yOffset)
                 .fillMaxWidth(),
     ) {
         Image(
@@ -785,7 +787,7 @@ private fun BoxScope.RecapStackedFooter() {
         Column {
             Text(
                 text = RECAP_WATERMARK_BRAND,
-                fontFamily = RecapManrope,
+                fontFamily = RecapSpaceGrotesk,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 16.sp,
                 color = RECAP_INK,
@@ -793,7 +795,7 @@ private fun BoxScope.RecapStackedFooter() {
             )
             Text(
                 text = RECAP_WEBSITE,
-                fontFamily = RecapManrope,
+                fontFamily = RecapSpaceGrotesk,
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
                 color = RECAP_GRAY,
@@ -804,10 +806,10 @@ private fun BoxScope.RecapStackedFooter() {
 }
 
 /**
- * Slide 1 — 5 lagu favorit, geometri persis mockup v5: judul di
- * y=59dp, 5 baris mulai y=124dp (pitch 66dp, artwork 56dp, jumlah
- * putar rata kanan), kartu statistik (20,472)-(340,537)dp, footer
- * tumpuk di tengah y=543dp.
+ * Slide 1 — 5 lagu favorit, geometri persis mockup v7: judul di
+ * y=97dp (di bawah watermark), 5 baris mulai y=152dp (pitch 64dp,
+ * artwork 56dp, jumlah putar rata kanan), kartu statistik
+ * (20,472)-(340,537)dp, footer tumpuk di tengah y=543dp.
  */
 @Composable
 private fun RecapTopSongsSlide(data: RecapData) {
@@ -818,11 +820,11 @@ private fun RecapTopSongsSlide(data: RecapData) {
             subtitle = RECAP_TOP_SONGS_SUBTITLE,
         )
         Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier =
                 Modifier
                     .align(Alignment.TopStart)
-                    .offset(y = 124.dp)
+                    .offset(y = 152.dp)
                     .padding(horizontal = 20.dp)
                     .fillMaxWidth(),
         ) {
@@ -852,10 +854,11 @@ private fun RecapTopSongsSlide(data: RecapData) {
 
 /**
  * Slide 3 — 5 artis favorit, geometri SAMA PERSIS kayak slide lagu
- * (baris y=124dp, kartu 472-537dp, footer tengah y=543dp), tapi
- * TANPA jumlah putar per artis dan sub "Lagu teratas: ..." warna
- * #374151 (dipekatin). Foto artis = foto artis asli (bukan artwork
- * lagu) — lihat fetchArtistThumbnail di RecapViewModel.
+ * (judul y=97dp, baris y=152dp pitch 64dp, kartu 472-537dp, footer
+ * tengah y=543dp), tapi TANPA jumlah putar per artis dan sub "Lagu
+ * teratas: ..." warna #374151 (dipekatin). Foto artis = foto artis
+ * asli (bukan artwork lagu) — lihat fetchArtistThumbnail di
+ * RecapViewModel.
  */
 @Composable
 private fun RecapTopArtistsSlide(data: RecapData) {
@@ -866,11 +869,11 @@ private fun RecapTopArtistsSlide(data: RecapData) {
             subtitle = RECAP_TOP_ARTISTS_SUBTITLE,
         )
         Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier =
                 Modifier
                     .align(Alignment.TopStart)
-                    .offset(y = 124.dp)
+                    .offset(y = 152.dp)
                     .padding(horizontal = 20.dp)
                     .fillMaxWidth(),
         ) {
@@ -927,7 +930,7 @@ private fun RecapTopListRow(
         ) {
             Text(
                 text = "$rank",
-                fontFamily = RecapManrope,
+                fontFamily = RecapSpaceGrotesk,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 27.sp,
                 color = RECAP_INK,
@@ -953,7 +956,7 @@ private fun RecapTopListRow(
             Spacer(Modifier.height(7.dp))
             Text(
                 text = title,
-                fontFamily = RecapManrope,
+                fontFamily = RecapSpaceGrotesk,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 15.sp,
                 color = RECAP_INK,
@@ -964,7 +967,7 @@ private fun RecapTopListRow(
             Spacer(Modifier.height(3.dp))
             Text(
                 text = subtitle,
-                fontFamily = RecapManrope,
+                fontFamily = RecapSpaceGrotesk,
                 fontSize = 12.sp,
                 color = subtitleColor,
                 maxLines = 1,
@@ -980,7 +983,7 @@ private fun RecapTopListRow(
             ) {
                 Text(
                     text = trailing,
-                    fontFamily = RecapManrope,
+                    fontFamily = RecapSpaceGrotesk,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 15.sp,
                     color = RECAP_INK,
@@ -1058,7 +1061,10 @@ private fun RecapArtistStatsCard(
     }
 }
 
-/** Satu statistik di kartu: label 11sp di y+11dp, angka 22sp di y+26dp. */
+/** Satu statistik di kartu: label 11sp + angka 22sp, isi kartu
+ *  di tengah vertikal (dulu Spacer 11dp di atas bikin angka mepet
+ *  bawah kartu, karena line box font Compose lebih tinggi dari
+ *  mockup PIL). */
 @Composable
 private fun RecapStat(
     label: String,
@@ -1066,13 +1072,13 @@ private fun RecapStat(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier,
+        modifier = modifier.fillMaxHeight(),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Spacer(Modifier.height(11.dp))
         Text(
             text = label,
-            fontFamily = RecapManrope,
+            fontFamily = RecapSpaceGrotesk,
             fontSize = 11.sp,
             color = RECAP_GRAY,
             maxLines = 1,
@@ -1082,7 +1088,7 @@ private fun RecapStat(
         Spacer(Modifier.height(2.dp))
         Text(
             text = value,
-            fontFamily = RecapManrope,
+            fontFamily = RecapSpaceGrotesk,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 22.sp,
             color = RECAP_INK,
@@ -1095,10 +1101,11 @@ private fun RecapStat(
 
 /**
  * Slide 4 — 5 album favorit, opsi C (kartu grid) persis mockup:
- * #1 kartu lebar (20,124)-(340,274)dp, #2-#5 grid 2x2 kartu
- * 154x116dp di y=286dp dan y=414dp. Jumlah putar per album
+ * #1 kartu lebar (20,152)-(340,302)dp, #2-#5 grid 2x2 kartu
+ * 154x116dp di y=314dp dan y=442dp. Jumlah putar per album
  * ditampilkan (RecapAlbum.playCount). Footer tumpuk di tengah
- * y=543dp. Teks hitam/abu-abu karena background terang.
+ * y=571dp (ikut geser +28dp kayak kontennya, jarak dari grid
+ * bawah tetap 13dp). Teks hitam/abu-abu karena background terang.
  */
 @Composable
 private fun RecapTopAlbumsSlide(data: RecapData) {
@@ -1114,7 +1121,7 @@ private fun RecapTopAlbumsSlide(data: RecapData) {
                 modifier =
                     Modifier
                         .align(Alignment.TopStart)
-                        .offset(x = 20.dp, y = 124.dp)
+                        .offset(x = 20.dp, y = 152.dp)
                         .size(320.dp, 150.dp),
             )
         }
@@ -1123,7 +1130,7 @@ private fun RecapTopAlbumsSlide(data: RecapData) {
             modifier =
                 Modifier
                     .align(Alignment.TopStart)
-                    .offset(x = 20.dp, y = 286.dp),
+                    .offset(x = 20.dp, y = 314.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 RecapAlbumGridCard(album = data.topAlbums.getOrNull(1), rank = 2)
@@ -1134,7 +1141,7 @@ private fun RecapTopAlbumsSlide(data: RecapData) {
                 RecapAlbumGridCard(album = data.topAlbums.getOrNull(4), rank = 5)
             }
         }
-        RecapStackedFooter()
+        RecapStackedFooter(yOffset = 571.dp)
     }
 }
 
@@ -1172,7 +1179,7 @@ private fun RecapAlbumHeroCard(
         ) {
             Text(
                 text = "ALBUM #1",
-                fontFamily = RecapManrope,
+                fontFamily = RecapSpaceGrotesk,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 11.sp,
                 color = RECAP_GRAY,
@@ -1181,7 +1188,7 @@ private fun RecapAlbumHeroCard(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = album.title,
-                fontFamily = RecapManrope,
+                fontFamily = RecapSpaceGrotesk,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 17.sp,
                 lineHeight = 22.sp,
@@ -1193,7 +1200,7 @@ private fun RecapAlbumHeroCard(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = album.artist,
-                fontFamily = RecapManrope,
+                fontFamily = RecapSpaceGrotesk,
                 fontSize = 12.sp,
                 color = RECAP_GRAY,
                 maxLines = 1,
@@ -1203,7 +1210,7 @@ private fun RecapAlbumHeroCard(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "${album.playCount}x diputar",
-                fontFamily = RecapManrope,
+                fontFamily = RecapSpaceGrotesk,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 12.sp,
                 color = RECAP_INK,
@@ -1243,7 +1250,7 @@ private fun RecapAlbumGridCard(
         }
         Text(
             text = "$rank",
-            fontFamily = RecapManrope,
+            fontFamily = RecapSpaceGrotesk,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 20.sp,
             color = RECAP_INK,
@@ -1252,7 +1259,7 @@ private fun RecapAlbumGridCard(
         )
         Text(
             text = "${album.playCount}x",
-            fontFamily = RecapManrope,
+            fontFamily = RecapSpaceGrotesk,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 11.sp,
             color = RECAP_GRAY,
@@ -1261,7 +1268,7 @@ private fun RecapAlbumGridCard(
         )
         Text(
             text = album.title,
-            fontFamily = RecapManrope,
+            fontFamily = RecapSpaceGrotesk,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 13.sp,
             color = RECAP_INK,
@@ -1275,7 +1282,7 @@ private fun RecapAlbumGridCard(
         )
         Text(
             text = album.artist,
-            fontFamily = RecapManrope,
+            fontFamily = RecapSpaceGrotesk,
             fontSize = 11.sp,
             color = RECAP_GRAY,
             maxLines = 1,
@@ -1589,14 +1596,15 @@ private fun encodeCode128Bitmap(
 }
 
 /**
- * Slide 5 — ringkasan, geometri persis mockup v14: konten dipusatkan
- * vertikal di kotak 9:16. Strip tahun 38dp (tanggal "dd MMM" di atas,
- * tahun Archivo Black biru tua #1E3A8A vertikal, bottom-align ke ujung
- * foto), foto KOTAK 141dp, dua kolom (lagu KIRI / artis KANAN, rank
- * "1.", judul 1 baris + "...", Quicksand Bold), statistik (menit
- * auto-shrink + Total Lagu), footer tumpuk di KIRI. Footer ini
- * MENGGANTIKAN watermark slide — unduhan tidak menggambar watermark
- * tambahan (lihat downloadRecapImage).
+ * Slide 5 — ringkasan, geometri persis mockup v17: konten dipusatkan
+ * vertikal di kotak 9:16. Strip tahun 38dp (tanggal "dd MMM" biru tua
+ * tebal 10sp di atas, tahun Archivo Black biru tua #1E3A8A vertikal
+ * arah B — angka 2 di BAWAH, ngadep kiri (rotate(-90f)), tinta
+ * bottom-align ke ujung foto), foto KOTAK 141dp, dua kolom (lagu KIRI
+ * / artis KANAN, rank "1.", judul 1 baris + "...", Space Grotesk
+ * Bold), statistik (menit auto-shrink + Total Lagu), footer tumpuk
+ * di KIRI. Footer ini MENGGANTIKAN watermark slide — unduhan tidak
+ * menggambar watermark tambahan (lihat downloadRecapImage).
  */
 @Composable
 private fun RecapSummarySlide(data: RecapData) {
@@ -1625,13 +1633,13 @@ private fun RecapSummarySlide(data: RecapData) {
                 ) {
                     Text(
                         text = dateText,
-                        fontFamily = RecapManrope,
+                        fontFamily = RecapSpaceGrotesk,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp,
-                        color = RECAP_INK,
+                        fontSize = 10.sp,
+                        color = RECAP_YEAR_BLUE,
                         letterSpacing = 0.sp
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(4.dp))
                     Box(
                         modifier = Modifier.size(38.dp, 122.dp),
                         contentAlignment = Alignment.Center,
@@ -1642,7 +1650,7 @@ private fun RecapSummarySlide(data: RecapData) {
                             fontSize = 42.sp,
                             color = RECAP_YEAR_BLUE,
                             maxLines = 1,
-                            modifier = Modifier.requiredWidth(120.dp).rotate(90f),
+                            modifier = Modifier.requiredWidth(120.dp).rotate(-90f),
                             letterSpacing = 0.sp
                         )
                     }
@@ -1682,7 +1690,7 @@ private fun RecapSummarySlide(data: RecapData) {
                 Column(modifier = Modifier.width(192.dp)) {
                     Text(
                         text = RECAP_MINUTES_LABEL,
-                        fontFamily = RecapManrope,
+                        fontFamily = RecapSpaceGrotesk,
                         fontSize = 13.sp,
                         color = RECAP_MUTED,
                         letterSpacing = 0.sp
@@ -1694,7 +1702,7 @@ private fun RecapSummarySlide(data: RecapData) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = RECAP_TOTAL_SONGS_LABEL,
-                        fontFamily = RecapManrope,
+                        fontFamily = RecapSpaceGrotesk,
                         fontSize = 13.sp,
                         color = RECAP_MUTED,
                         letterSpacing = 0.sp
@@ -1702,7 +1710,7 @@ private fun RecapSummarySlide(data: RecapData) {
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = formatIndonesianNumber(data.totalSongs.toLong()),
-                        fontFamily = RecapManrope,
+                        fontFamily = RecapSpaceGrotesk,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 44.sp,
                         color = RECAP_INK,
@@ -1730,7 +1738,7 @@ private fun RecapSummarySlide(data: RecapData) {
                 Column {
                     Text(
                         text = RECAP_WATERMARK_BRAND,
-                        fontFamily = RecapManrope,
+                        fontFamily = RecapSpaceGrotesk,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 16.sp,
                         color = RECAP_INK,
@@ -1738,7 +1746,7 @@ private fun RecapSummarySlide(data: RecapData) {
                     )
                     Text(
                         text = RECAP_WEBSITE,
-                        fontFamily = RecapManrope,
+                        fontFamily = RecapSpaceGrotesk,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
                         color = RECAP_INK,
@@ -1760,7 +1768,7 @@ private fun RecapSummaryMinutes(value: String) {
     var fontSize by remember(value) { mutableStateOf(44.sp) }
     Text(
         text = value,
-        fontFamily = RecapManrope,
+        fontFamily = RecapSpaceGrotesk,
         fontWeight = FontWeight.ExtraBold,
         fontSize = fontSize,
         color = RECAP_INK,
@@ -1810,7 +1818,7 @@ private fun RecapSummaryThumbnail(
     }
 }
 
-/** Satu kolom peringkat ringkasan: header + 5 baris "1. nama" (Quicksand Bold). */
+/** Satu kolom peringkat ringkasan: header + 5 baris "1. nama" (Space Grotesk Bold). */
 @Composable
 private fun RecapSummaryRankColumn(
     header: String,
@@ -1820,7 +1828,7 @@ private fun RecapSummaryRankColumn(
     Column(modifier = modifier) {
         Text(
             text = header,
-            fontFamily = RecapManrope,
+            fontFamily = RecapSpaceGrotesk,
             fontSize = 13.sp,
             color = RECAP_MUTED,
             maxLines = 1,
@@ -1836,7 +1844,7 @@ private fun RecapSummaryRankColumn(
                 ) {
                     Text(
                         text = "${index + 1}.",
-                        fontFamily = RecapQuicksandBold,
+                        fontFamily = RecapSpaceGrotesk,
                         fontSize = 13.sp,
                         color = RECAP_INK,
                         modifier = Modifier.width(18.dp),
@@ -1845,7 +1853,7 @@ private fun RecapSummaryRankColumn(
                     Spacer(Modifier.width(3.dp))
                     Text(
                         text = item,
-                        fontFamily = RecapQuicksandBold,
+                        fontFamily = RecapSpaceGrotesk,
                         fontSize = 13.sp,
                         color = RECAP_INK,
                         maxLines = 1,
