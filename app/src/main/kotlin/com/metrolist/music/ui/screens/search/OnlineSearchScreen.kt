@@ -75,6 +75,9 @@ import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
 import com.metrolist.music.constants.AutoRadioQueueKey
 import com.metrolist.music.constants.RecentPlayedSearchSongsKey
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import com.metrolist.music.constants.CustomWallpaperFileName
 import com.metrolist.music.constants.WallpaperStyleKey
 import com.metrolist.music.constants.SuggestionItemHeight
 import com.metrolist.music.extensions.toMediaItem
@@ -152,10 +155,30 @@ fun OnlineSearchScreen(
                 "black" -> null
                 else -> R.drawable.meowsic_background
             }
+        val customWallpaperFile: java.io.File? =
+            if (wallpaperStylePref == "custom") {
+                java.io.File(context.filesDir, CustomWallpaperFileName).takeIf { it.exists() }
+            } else {
+                null
+            }
         // Blur hanya jalan di Android 12+; di bawah itu blur diabaikan sistem,
         // jadi scrim-nya dibuat lebih pekat sebagai gantinya.
         val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        if (wallpaperRes != null) {
+        if (customWallpaperFile != null) {
+            AsyncImage(
+                model =
+                    ImageRequest.Builder(context)
+                        .data(customWallpaperFile)
+                        .memoryCacheKey("custom-wallpaper-${customWallpaperFile.lastModified()}")
+                        .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .blur(if (supportsBlur) 28.dp else 0.dp),
+            )
+        } else if (wallpaperRes != null) {
             Image(
                 painter = painterResource(wallpaperRes),
                 contentDescription = null,

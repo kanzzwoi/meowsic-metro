@@ -16,8 +16,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.annotation.DrawableRes
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import java.io.File
 import com.metrolist.music.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,6 +52,8 @@ fun LiquidGradientBackground(
     seedColor: Color = DefaultThemeColor,
     // null = hitam polos (tanpa gambar wallpaper).
     @DrawableRes wallpaperRes: Int? = R.drawable.meowsic_background,
+    // Wallpaper kustom dari galeri (sudah di-crop 9:16); kalau ada, ini yang dipakai.
+    customWallpaperFile: File? = null,
 ) {
     // Latar STATIS: animasi gelombangnya dimatikan total.
     // Sebelumnya Canvas menggambar ulang 6 pita × 40 segmen tiap frame
@@ -60,7 +66,25 @@ fun LiquidGradientBackground(
     val baseBottom = Color(0xFF030710)
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (wallpaperRes == null) {
+        if (customWallpaperFile != null) {
+            // Dasar gradient (statis) — juga jadi fallback kalau gambar
+            // kustom gagal di-decode di perangkat tertentu.
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawRect(brush = Brush.verticalGradient(colors = listOf(baseTop, baseBottom)))
+            }
+
+            // Gambar kustom dari galeri (sudah di-crop 9:16 di ThemeScreen).
+            AsyncImage(
+                model =
+                    ImageRequest.Builder(LocalContext.current)
+                        .data(customWallpaperFile)
+                        .memoryCacheKey("custom-wallpaper-${customWallpaperFile.lastModified()}")
+                        .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (wallpaperRes == null) {
             // Pilihan "hitam pekat": satu drawRect, paling ringan.
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawRect(color = Color.Black)

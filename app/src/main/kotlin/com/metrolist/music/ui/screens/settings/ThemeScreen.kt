@@ -1,7 +1,12 @@
 package com.metrolist.music.ui.screens.settings
 
+import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -72,10 +77,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.navigation.NavController
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import com.materialkolor.PaletteStyle
 import com.materialkolor.rememberDynamicColorScheme
 import com.metrolist.music.R
+import com.metrolist.music.constants.CustomWallpaperFileName
 import com.metrolist.music.constants.DarkModeKey
 import com.metrolist.music.constants.DynamicThemeKey
 import com.metrolist.music.constants.PureBlackKey
@@ -87,6 +97,8 @@ import com.metrolist.music.ui.theme.DefaultThemeColor
 import com.metrolist.music.ui.theme.MetrolistTheme
 import com.metrolist.music.utils.rememberEnumPreference
 import com.metrolist.music.utils.rememberPreference
+import com.yalantis.ucrop.UCrop
+import java.io.File
 
 data class ThemePalette(
     val nameRes: Int,
@@ -405,13 +417,62 @@ fun ThemeControls(
             // Wallpaper selalu aktif; user hanya memilih gambarnya.
             val (wallpaperStyle, onWallpaperStyleChange) =
                 rememberPreference(WallpaperStyleKey, defaultValue = "blue")
+            val context = LocalContext.current
+            val cropTitle = stringResource(R.string.wallpaper_crop_title)
+            val customWallpaperFile = File(context.filesDir, CustomWallpaperFileName)
+
+            // Crop wallpaper kustom ke 9:16 dulu sebelum dipakai, supaya
+            // foto 1:1 (atau rasio lain) tidak ketarik/molor di layar.
+            val cropLauncher =
+                rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+                    if (res.resultCode == android.app.Activity.RESULT_OK) {
+                        UCrop.getOutput(res.data)?.let {
+                            onWallpaperStyleChange("custom")
+                        }
+                    }
+                }
+            val pickLauncher =
+                rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+                    uri?.let { sourceUri ->
+                        val destUri =
+                            FileProvider.getUriForFile(
+                                context,
+                                "${context.packageName}.FileProvider",
+                                customWallpaperFile,
+                            )
+                        val options =
+                            UCrop.Options().apply {
+                                setCompressionFormat(Bitmap.CompressFormat.JPEG)
+                                setCompressionQuality(90)
+                                setHideBottomControls(true)
+                                setToolbarTitle(cropTitle)
+                                setStatusBarLight(
+                                    !(darkMode == DarkMode.ON || (darkMode == DarkMode.AUTO && isSystemInDarkTheme())),
+                                )
+                                setToolbarColor(MaterialTheme.colorScheme.surface.toArgb())
+                                setToolbarWidgetColor(MaterialTheme.colorScheme.inverseSurface.toArgb())
+                                setRootViewBackgroundColor(MaterialTheme.colorScheme.surface.toArgb())
+                                setLogoColor(MaterialTheme.colorScheme.surface.toArgb())
+                            }
+                        val intent =
+                            UCrop
+                                .of(sourceUri, destUri)
+                                .withAspectRatio(9f, 16f)
+                                .withMaxResultSize(1080, 1920)
+                                .withOptions(options)
+                                .getIntent(context)
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                        cropLauncher.launch(intent)
+                    }
+                }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     text = stringResource(R.string.wallpaper),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf(
                         "blue" to (R.drawable.meowsic_background as Int?),
                         "pink" to R.drawable.meowsic_background_pink,
@@ -422,7 +483,7 @@ fun ThemeControls(
                         Box(
                             modifier =
                                 Modifier
-                                    .size(64.dp)
+                                    .size(48.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(if (res == null) Color.Black else Color.Transparent)
                                     .border(
@@ -445,6 +506,58 @@ fun ThemeControls(
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
+                        }
+                    }
+                    // Tile kustom: buka galeri, lalu crop 9:16 sebelum dipakai.
+                    // Kalau sudah ada wallpaper kustom, thumbnail-nya yang tampil;
+                    // pencet lagi untuk ganti gambar / atur crop-nya ulang.
+                    val customSelected = wallpaperStyle == "custom"
+                    val customExists = customWallpaperFile.exists()
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    if (customExists) Color.Transparent
+                                    else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                )
+                                .border(
+                                    width = if (customSelected) 2.dp else 1.dp,
+                                    color =
+                                        if (customSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            Color.White.copy(alpha = 0.22f)
+                                        },
+                                    shape = RoundedCornerShape(16.dp),
+                                )
+                                .clickable {
+                                    pickLauncher.launch(
+                                        PickVisualMediaRequest(
+                                            mediaType = ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                        ),
+                                    )
+                                },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (customExists) {
+                            AsyncImage(
+                                model =
+                                    ImageRequest.Builder(context)
+                                        .data(customWallpaperFile)
+                                        .memoryCacheKey("custom-wallpaper-${customWallpaperFile.lastModified()}")
+                                        .build(),
+                                contentDescription = stringResource(R.string.wallpaper_custom),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Text(
+                                text = "+",
+                                fontSize = 28.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
                         }
                     }
                 }

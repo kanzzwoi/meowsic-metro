@@ -6,6 +6,9 @@
     <cache-path
         name="cache"
         path="." />
+    <files-path
+        name="internal_files"
+        path="." />
     <external-cache-path
         name="external_cache"
         path="." />

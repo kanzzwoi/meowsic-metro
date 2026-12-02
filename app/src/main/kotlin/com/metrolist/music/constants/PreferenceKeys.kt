@@ -23,6 +23,7 @@ val DarkModeKey = stringPreferencesKey("darkMode")
 val PureBlackKey = booleanPreferencesKey("pureBlack")
 val LiquidBackgroundKey = booleanPreferencesKey("liquidBackground")
 val WallpaperStyleKey = stringPreferencesKey("wallpaperStyle")
+const val CustomWallpaperFileName = "custom_wallpaper.jpg"
 val ActiveFontIdKey = stringPreferencesKey("activeFontId")
 val CustomFontFileKey = stringPreferencesKey("customFontFile")
 val CustomFontNameKey = stringPreferencesKey("customFontName")

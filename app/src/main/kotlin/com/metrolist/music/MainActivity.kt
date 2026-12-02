@@ -140,6 +140,7 @@ import com.metrolist.innertube.models.WatchEndpoint
 import com.metrolist.music.constants.AppBarHeight
 import com.metrolist.music.constants.AppLanguageKey
 import com.metrolist.music.constants.CheckForUpdatesKey
+import com.metrolist.music.constants.CustomWallpaperFileName
 import com.metrolist.music.constants.WallpaperStyleKey
 import com.metrolist.music.constants.DarkModeKey
 import com.metrolist.music.constants.DefaultOpenTabKey
@@ -247,6 +248,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.io.File
 import java.util.Locale
 import javax.inject.Inject
 
@@ -818,7 +820,16 @@ class MainActivity : FragmentActivity() {
                 "pink" -> R.drawable.meowsic_background_pink
                 "red" -> R.drawable.meowsic_background_red
                 "black" -> null // hitam pekat
+                // Kustom: gambarnya dari file (bukan drawable); kalau filenya
+                // hilang, balik ke biru.
+                "custom" -> R.drawable.meowsic_background
                 else -> R.drawable.meowsic_background
+            }
+        val customWallpaperFile: File? =
+            if (wallpaperStylePref == "custom") {
+                File(LocalContext.current.filesDir, CustomWallpaperFileName).takeIf { it.exists() }
+            } else {
+                null
             }
 
         MetrolistTheme(
@@ -883,6 +894,7 @@ class MainActivity : FragmentActivity() {
                         darkTheme = useDarkTheme,
                         seedColor = themeColor,
                         wallpaperRes = wallpaperRes,
+                        customWallpaperFile = customWallpaperFile,
                     )
                 }
 
