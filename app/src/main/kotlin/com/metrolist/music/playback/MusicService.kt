@@ -254,7 +254,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import timber.log.Timber
@@ -4105,42 +4104,15 @@ class MusicService :
                 runBlocking(Dispatchers.IO) { database.format(mediaId).first() }?.mimeType
             }.getOrNull()
         if (!storedMimeType.isNullOrBlank()) return storedMimeType
-        if (downloadCache.isCached(mediaId, 0L, 1L) || playerCache.isCached(mediaId, 0L, 1L)) return null
-        val playbackData =
-            runCatching {
-                runBlocking {
-                    withTimeoutOrNull(MEDIA_SOURCE_RESOLVE_TIMEOUT_MS) {
-                        val song = database.song(mediaId).first()
-                        InnerTubeXPlayer.playerResponseForPlayback(
-                            mediaId,
-                            audioQuality = audioQuality,
-                            connectivityManager = connectivityManager,
-                            contentHints = ContentHints(
-                                isExplicit = song?.song?.explicit,
-                                isUploaded = song?.song?.isUploaded,
-                            ),
-                        ).getOrNull()
-                    }
-                }
-            }.getOrNull() ?: return null
-        val mimeType =
-            playbackData.format.mimeType.substringBefore(";").takeIf { it.isNotBlank() } ?: return null
-        if (mimeType == HLS_MIME_TYPE) {
-            PlaybackLog.log("hls", "Media source HLS for $mediaId")
-        }
-        songUrlCache.put(
-            mediaId = mediaId,
-            url = playbackData.streamUrl,
-            requestHeaders = playbackData.streamHeaders,
-            clientName = playbackData.streamClient,
-            expiresInSeconds = playbackData.streamExpiresInSeconds,
-            requireBoundedRange = playbackData.requireBoundedRange,
-            rangeChunkSizeBytes = playbackData.rangeChunkSizeBytes,
-            useRangeChunks = playbackData.useRangeChunks,
-            mimeType = mimeType,
-            expectedGeneration = songUrlCache.generation(mediaId),
-        )
-        return mimeType
+        // Never resolve the stream here. debug93 did a full network
+        // extraction inside createMediaSource (runBlocking + 4s timeout),
+        // which runs while the restored queue is being prepared at launch:
+        // it stalls the calling thread for every uncached song and can
+        // deadlock against the PoToken WebView work on the main thread,
+        // so the app froze on open and got killed. Only the already
+        // cached/stored mimeType may be used here; the HLS fallback still
+        // runs in the DataSource resolver, on its own loader thread.
+        return null
     }
 
     private fun createRenderersFactory(
@@ -5344,10 +5316,10 @@ class MusicService :
 
         // HLS streams are only playable when the media source knows the mime
         // type up front (DefaultMediaSourceFactory picks HLS vs progressive
-        // from it). Resolving it during media source creation is bounded so
-        // a slow network cannot stall timeline preparation for long.
+        // from it). It is stamped here only when already cached/stored;
+        // resolving it here synchronously froze the app on launch (debug93),
+        // so network extraction must stay in the DataSource resolver.
         const val HLS_MIME_TYPE = "application/x-mpegURL"
-        const val MEDIA_SOURCE_RESOLVE_TIMEOUT_MS = 4000L
         val YOUTUBE_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
 
         private const val INITIAL_BUFFER_RECOVERY_DELAY_MS = 15_000L
