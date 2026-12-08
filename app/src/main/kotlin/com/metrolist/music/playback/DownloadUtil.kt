@@ -131,8 +131,6 @@ constructor(
                         isUploaded = song?.isUploaded,
                     ),
                     allowBoundedRange = false,
-                    // Downloads save a direct audio file, never an HLS manifest.
-                    allowHls = false,
                 )
             }.getOrThrow()
             val format = playbackData.format
