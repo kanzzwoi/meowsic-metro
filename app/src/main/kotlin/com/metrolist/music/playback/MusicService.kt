@@ -80,6 +80,7 @@ import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.mkv.MatroskaExtractor
@@ -251,6 +252,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import timber.log.Timber
@@ -3868,7 +3870,15 @@ class MusicService :
         playerProvider: () -> ExoPlayer?,
     ): DataSource.Factory {
         return ResolvingDataSource.Factory(createCacheDataSource()) { dataSpec ->
-            val mediaId = dataSpec.key ?: error("No media id")
+            // HLS manifest/segment loads arrive here with a real http(s) URI
+            // instead of a song id. They are already resolved, so pass them
+            // through untouched instead of trying to resolve them as a song
+            // id (which would throw "No media id").
+            val uri = dataSpec.uri
+            if (uri.scheme == "http" || uri.scheme == "https") {
+                return@Factory dataSpec
+            }
+            val mediaId = dataSpec.key ?: return@Factory dataSpec
             val storedFormat = runBlocking(Dispatchers.IO) { database.format(mediaId).first() }
             applyAudioNormalizationBeforePlayback(
                 processor = normalizationProcessor,
@@ -3919,14 +3929,16 @@ class MusicService :
             Timber.tag(TAG).i("FETCHING STREAM: $mediaId | quality=$audioQuality")
             val playbackData =
                 runBlocking(Dispatchers.IO) {
-                    val song = database.songEntity(mediaId)
-                    InnerTubeXPlayer.playerResponseForPlayback(
+                    val song = database.song(mediaId).first()
+                    InnerTubeXPlayer.playerResponseForPlaybackWithSearchFallback(
                         mediaId,
+                        title = song?.title,
+                        artistNames = song?.artists?.map { it.name }.orEmpty(),
                         audioQuality = audioQuality,
                         connectivityManager = connectivityManager,
                         contentHints = ContentHints(
-                            isExplicit = song?.explicit,
-                            isUploaded = song?.isUploaded,
+                            isExplicit = song?.song?.explicit,
+                            isUploaded = song?.song?.isUploaded,
                         ),
                     )
                 }.getOrElse { throwable ->
@@ -4025,6 +4037,7 @@ class MusicService :
                     requireBoundedRange = nonNullPlayback.requireBoundedRange,
                     rangeChunkSizeBytes = nonNullPlayback.rangeChunkSizeBytes,
                     useRangeChunks = nonNullPlayback.useRangeChunks,
+                    mimeType = nonNullPlayback.format.mimeType.substringBefore(";"),
                     expectedGeneration = cacheGeneration,
                 )
 
@@ -4036,6 +4049,7 @@ class MusicService :
                         requireBoundedRange = nonNullPlayback.requireBoundedRange,
                         rangeChunkSizeBytes = nonNullPlayback.rangeChunkSizeBytes,
                         useRangeChunks = nonNullPlayback.useRangeChunks,
+                        mimeType = nonNullPlayback.format.mimeType.substringBefore(";"),
                     ),
                 )
             }
@@ -4045,13 +4059,73 @@ class MusicService :
     private fun createMediaSourceFactory(
         normalizationProcessor: VolumeNormalizationAudioProcessor,
         playerProvider: () -> ExoPlayer?,
-    ) =
-        DefaultMediaSourceFactory(
-            createDataSourceFactory(normalizationProcessor, playerProvider),
-            ExtractorsFactory {
-                arrayOf(MatroskaExtractor(), FragmentedMp4Extractor(), Mp4Extractor())
-            },
+    ): MediaSource.Factory {
+        val delegate =
+            DefaultMediaSourceFactory(
+                createDataSourceFactory(normalizationProcessor, playerProvider),
+                ExtractorsFactory {
+                    arrayOf(MatroskaExtractor(), FragmentedMp4Extractor(), Mp4Extractor())
+                },
+            )
+        // DefaultMediaSourceFactory picks HLS vs progressive from the MediaItem
+        // mimeType, but our items are built from the bare song id long before
+        // the stream is resolved. Stamp the resolved mimeType on here so HLS
+        // streams get an HlsMediaSource instead of being fed to the
+        // progressive extractors. Unknown ids fall back to the old behaviour.
+        return MediaSource.Factory { mediaItem ->
+            val mimeType = resolveMediaItemMimeType(mediaItem)
+            val item =
+                if (mimeType != null) mediaItem.buildUpon().setMimeType(mimeType).build() else mediaItem
+            delegate.createMediaSource(item)
+        }
+    }
+
+    private fun resolveMediaItemMimeType(mediaItem: MediaItem): String? {
+        val mediaId = mediaItem.mediaId
+        if (!YOUTUBE_ID_REGEX.matches(mediaId)) return null
+        songUrlCache[mediaId]?.mimeType?.takeIf { it.isNotBlank() }?.let { return it }
+        val storedMimeType =
+            runCatching {
+                runBlocking(Dispatchers.IO) { database.format(mediaId).first() }?.mimeType
+            }.getOrNull()
+        if (!storedMimeType.isNullOrBlank()) return storedMimeType
+        if (downloadCache.isCached(mediaId, 0L, 1L) || playerCache.isCached(mediaId, 0L, 1L)) return null
+        val playbackData =
+            runCatching {
+                runBlocking {
+                    withTimeoutOrNull(MEDIA_SOURCE_RESOLVE_TIMEOUT_MS) {
+                        val song = database.song(mediaId).first()
+                        InnerTubeXPlayer.playerResponseForPlayback(
+                            mediaId,
+                            audioQuality = audioQuality,
+                            connectivityManager = connectivityManager,
+                            contentHints = ContentHints(
+                                isExplicit = song?.song?.explicit,
+                                isUploaded = song?.song?.isUploaded,
+                            ),
+                        ).getOrNull()
+                    }
+                }
+            }.getOrNull() ?: return null
+        val mimeType =
+            playbackData.format.mimeType.substringBefore(";").takeIf { it.isNotBlank() } ?: return null
+        if (mimeType == HLS_MIME_TYPE) {
+            PlaybackLog.log("hls", "Media source HLS for $mediaId")
+        }
+        songUrlCache.put(
+            mediaId = mediaId,
+            url = playbackData.streamUrl,
+            requestHeaders = playbackData.streamHeaders,
+            clientName = playbackData.streamClient,
+            expiresInSeconds = playbackData.streamExpiresInSeconds,
+            requireBoundedRange = playbackData.requireBoundedRange,
+            rangeChunkSizeBytes = playbackData.rangeChunkSizeBytes,
+            useRangeChunks = playbackData.useRangeChunks,
+            mimeType = mimeType,
+            expectedGeneration = songUrlCache.generation(mediaId),
         )
+        return mimeType
+    }
 
     private fun createRenderersFactory(
         normalizationProcessor: VolumeNormalizationAudioProcessor,
@@ -5251,6 +5325,14 @@ class MusicService :
         const val PERSISTENT_PLAYER_STATE_FILE = "persistent_player_state.data"
         const val MAX_CONSECUTIVE_ERR = 5
         const val MAX_RETRY_COUNT = 10
+
+        // HLS streams are only playable when the media source knows the mime
+        // type up front (DefaultMediaSourceFactory picks HLS vs progressive
+        // from it). Resolving it during media source creation is bounded so
+        // a slow network cannot stall timeline preparation for long.
+        const val HLS_MIME_TYPE = "application/x-mpegURL"
+        const val MEDIA_SOURCE_RESOLVE_TIMEOUT_MS = 4000L
+        val YOUTUBE_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
 
         private const val INITIAL_BUFFER_RECOVERY_DELAY_MS = 15_000L
         private const val INITIAL_BUFFER_RECOVERY_POSITION_MS = 5_000L
