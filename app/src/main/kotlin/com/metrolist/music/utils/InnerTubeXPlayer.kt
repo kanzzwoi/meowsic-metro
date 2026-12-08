@@ -105,8 +105,12 @@ object InnerTubeXPlayer {
                     }
                     throw error
                 }
-            val resolvedStream =
-                stream ?: if (allowHls) resolveHlsStream(videoId, extractionBundle.innerTube) else null
+            val resolvedStream = stream
+            if (resolvedStream == null && allowHls) {
+                resolveHlsStream(videoId, extractionBundle.innerTube)?.let {
+                    return Result.success(it)
+                }
+            }
             val finalStream =
                 requireNotNull(resolvedStream) { "InnerTubeX returned no playable stream" }
             check(finalStream.sabrBootstrap == null) { "SABR is not supported by this playback engine" }

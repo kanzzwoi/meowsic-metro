@@ -4072,11 +4072,15 @@ class MusicService :
         // the stream is resolved. Stamp the resolved mimeType on here so HLS
         // streams get an HlsMediaSource instead of being fed to the
         // progressive extractors. Unknown ids fall back to the old behaviour.
-        return MediaSource.Factory { mediaItem ->
-            val mimeType = resolveMediaItemMimeType(mediaItem)
-            val item =
-                if (mimeType != null) mediaItem.buildUpon().setMimeType(mimeType).build() else mediaItem
-            delegate.createMediaSource(item)
+        return object : MediaSource.Factory {
+            override fun createMediaSource(mediaItem: MediaItem): MediaSource {
+                val mimeType = resolveMediaItemMimeType(mediaItem)
+                val item =
+                    if (mimeType != null) mediaItem.buildUpon().setMimeType(mimeType).build() else mediaItem
+                return delegate.createMediaSource(item)
+            }
+
+            override fun getSupportedTypes(): IntArray = delegate.supportedTypes
         }
     }
 
