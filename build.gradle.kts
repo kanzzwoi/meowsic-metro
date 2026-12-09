@@ -33,21 +33,3 @@ subprojects {
         }
     }
 }
-
-// innertubex v0.14.0 ships Kotlin metadata 2.5.0, but Dagger/Hilt 2.60.1
-// depends on kotlin-metadata-jvm 2.3.21, whose reader only supports up to
-// 2.4.0, so hiltJavaCompile fails with "Provided Metadata instance has
-// version 2.5.0". Force the newer reader on every configuration,
-// including the ksp/annotationProcessor classpaths Hilt runs on.
-subprojects {
-    configurations.all {
-        resolutionStrategy {
-            eachDependency {
-                if (requested.group == "org.jetbrains.kotlin" && requested.name == "kotlin-metadata-jvm") {
-                    useVersion("2.5.0")
-                    because("innertubex v0.14.0 metadata is 2.5.0; Dagger's bundled reader only supports up to 2.4.0")
-                }
-            }
-        }
-    }
-}
