@@ -31,6 +31,7 @@ import com.metrolist.music.constants.HideYoutubeShortsKey
 import com.metrolist.music.constants.InnerTubeCookieKey
 import com.metrolist.music.constants.QuickPicks
 import com.metrolist.music.constants.QuickPicksKey
+import com.metrolist.music.constants.VisitorDataKey
 import com.metrolist.music.db.MusicDatabase
 import com.metrolist.music.db.entities.Album
 import com.metrolist.music.db.entities.LocalItem
@@ -50,6 +51,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -465,17 +467,11 @@ class HomeViewModel @Inject constructor(
             }
 
             launch(Dispatchers.IO) {
-                YouTube.home().onSuccess { page ->
-                    homePage.value = page.copy(
-                        sections = page.sections.mapNotNull { section ->
-                            val filtered = section.items
-                                .filterOutNulls()
-                                .filterExplicit(hideExplicit)
-                                .filterVideoSongs(hideVideoSongs)
-                                .filterYoutubeShorts(hideYoutubeShorts)
-                            if (filtered.isEmpty()) null else section.copy(items = filtered)
-                        }
-                    )
+                // Pemuatan awal juga pulih sendiri: gagal cepat diulang
+                // terbatas, jadi feed tidak mati diam-diam sampai aplikasi
+                // di-restart.
+                fetchHomePage(maxAttempts = 3).onSuccess { page ->
+                    homePage.value = filterHomeSections(page, hideExplicit, hideVideoSongs, hideYoutubeShorts)
                 }.onFailure {
                     // Dulu gagalnya cuma printStackTrace ke logcat: beranda diam-diam
                     // berhenti di section lokal tanpa pesan error dan tanpa jejak di
@@ -586,21 +582,21 @@ class HomeViewModel @Inject constructor(
     private val _isLoadingMore = MutableStateFlow(false)
     val isLoadingMore = _isLoadingMore.asStateFlow()
 
-    // Gagal load-more dulu ditelan diam-diam (getOrNull() -> return tanpa log,
-    // tanpa state error, tanpa tombol coba lagi), sementara trigger scroll di
-    // HomeScreen terus menembak continuation yang sama yang gagal. Pola ini
-    // meniru upstream Metrolist v14.0.1 (isLoadingMore + loadMoreError +
-    // tombol "Try again") dan OnlinePlaylistViewModel di repo ini.
+    // loadMoreError sekarang HANYA jalan terakhir: pemulihan otomatis di bawah
+    // sudah mencoba dulu, jadi tombol "Coba lagi" cuma muncul kalau semua
+    // tahap pemulihan gagal.
     private val _loadMoreError = MutableStateFlow(false)
     val loadMoreError = _loadMoreError.asStateFlow()
 
-    /** Coba lagi memuat halaman beranda berikutnya dengan continuation terakhir. */
+    /** Coba lagi memuat halaman beranda berikutnya dengan continuation terakhir.
+     *  Kalau continuation-nya null (pemuatan awal pernah gagal), ini memicu
+     *  fetch ulang halaman pertama lewat jalur pemulihan di bawah. */
     fun retryLoadMore() {
         loadMoreYouTubeItems(homePage.value?.continuation)
     }
 
     fun loadMoreYouTubeItems(continuation: String?) {
-        if (continuation == null || _isLoadingMore.value) return
+        if (_isLoadingMore.value) return
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
         val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
         val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
@@ -608,30 +604,184 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             _isLoadingMore.value = true
             _loadMoreError.value = false
-            val result = YouTube.home(continuation)
-            val nextSections = result.getOrNull()
-            if (nextSections == null) {
-                val error = result.exceptionOrNull()
-                Timber.e(error, "Home load-more failed")
-                PlaybackLog.log("home", "load-more gagal: ${error?.javaClass?.simpleName}: ${error?.message}")
+            if (!recoverHomeFeed(continuation, hideExplicit, hideVideoSongs, hideYoutubeShorts)) {
+                Timber.e("Home load-more failed after automatic recovery")
+                PlaybackLog.log("home", "load-more gagal setelah pemulihan otomatis")
                 _loadMoreError.value = true
-                _isLoadingMore.value = false
-                return@launch
             }
-
-            homePage.value = nextSections.copy(
-                chips = homePage.value?.chips,
-                sections = (homePage.value?.sections.orEmpty() + nextSections.sections).mapNotNull { section ->
-                    val filteredItems = section.items
-                        .filterOutNulls()
-                        .filterExplicit(hideExplicit)
-                        .filterVideoSongs(hideVideoSongs)
-                        .filterYoutubeShorts(hideYoutubeShorts)
-                    if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
-                }
-            )
             _isLoadingMore.value = false
         }
+    }
+
+    /**
+     * Ambil satu halaman beranda (halaman pertama kalau [continuation] null,
+     * halaman lanjutan kalau ada). Gagal yang cepat (error jaringan / YouTube
+     * yang singkat) diulang terbatas dengan jeda membesar; gagal yang lambat
+     * (panggilan menggantung sampai timeout) TIDAK diulang — mengulang
+     * panggilan yang menggantung cuma membuang waktu user.
+     */
+    private suspend fun fetchHomePage(
+        continuation: String? = null,
+        maxAttempts: Int = 3,
+    ): Result<HomePage> {
+        var lastError: Throwable? = null
+        repeat(maxAttempts) { attempt ->
+            if (attempt > 0) delay(if (attempt == 1) 1000L else 2000L)
+            val startedMs = System.currentTimeMillis()
+            val result = YouTube.home(continuation)
+            if (result.isSuccess) return result
+            lastError = result.exceptionOrNull()
+            Timber.w(lastError, "Home fetch attempt ${attempt + 1}/$maxAttempts failed")
+            if (System.currentTimeMillis() - startedMs > 10_000L) {
+                return Result.failure(lastError ?: IllegalStateException("Home fetch failed"))
+            }
+        }
+        return Result.failure(lastError ?: IllegalStateException("Home fetch failed"))
+    }
+
+    /**
+     * Saring section halaman beranda seperti pemuatan awal: buang item null,
+     * konten eksplisit / video / Shorts sesuai pengaturan, dan buang section
+     * yang jadi kosong.
+     */
+    private fun filterHomeSections(
+        page: HomePage,
+        hideExplicit: Boolean,
+        hideVideoSongs: Boolean,
+        hideYoutubeShorts: Boolean,
+    ): HomePage =
+        page.copy(
+            sections = page.sections.mapNotNull { section ->
+                val filtered = section.items
+                    .filterOutNulls()
+                    .filterExplicit(hideExplicit)
+                    .filterVideoSongs(hideVideoSongs)
+                    .filterYoutubeShorts(hideYoutubeShorts)
+                if (filtered.isEmpty()) null else section.copy(items = filtered)
+            },
+        )
+
+    /**
+     * Tempel section halaman lanjutan ke homePage yang sudah ada, tanpa
+     * menimpa chips. Kalau [dedupe] true, buang item yang id-nya sudah tampil
+     * (dipakai saat continuation diambil dari home yang di-fetch ulang, yang
+     * halamannya bisa mengulang konten yang sudah dimuat).
+     */
+    private fun appendHomeSections(page: HomePage, dedupe: Boolean) {
+        val shownIds =
+            if (dedupe) {
+                homePage.value?.sections?.flatMap { it.items }?.map { it.id }?.toSet().orEmpty()
+            } else {
+                emptySet()
+            }
+        homePage.value = page.copy(
+            chips = homePage.value?.chips,
+            sections = (homePage.value?.sections.orEmpty() + page.sections).mapNotNull { section ->
+                val items = if (dedupe) section.items.filter { it.id !in shownIds } else section.items
+                if (items.isEmpty()) null else section.copy(items = items)
+            },
+        )
+    }
+
+    /**
+     * Coba muat satu halaman lanjutan dan tempelkan. True kalau ada section
+     * baru yang berhasil ditempel. False kalau panggilannya gagal (sudah
+     * termasuk ulangan terbatas di fetchHomePage) ATAU jawabannya sukses tapi
+     * kosong — continuation yang jawabannya kosong itu token mati, tidak ada
+     * gunanya diulang, dan homePage sengaja TIDAK disentuh supaya
+     * continuation lama tetap tersimpan untuk tahap pemulihan berikutnya.
+     */
+    private suspend fun tryAppendHomeContinuation(
+        continuation: String,
+        hideExplicit: Boolean,
+        hideVideoSongs: Boolean,
+        hideYoutubeShorts: Boolean,
+        dedupe: Boolean = false,
+        maxAttempts: Int = 3,
+    ): Boolean {
+        val result = fetchHomePage(continuation, maxAttempts)
+        val page = result.getOrNull()
+        if (page == null) {
+            val error = result.exceptionOrNull()
+            PlaybackLog.log("home", "load-more gagal: ${error?.javaClass?.simpleName}: ${error?.message}")
+            return false
+        }
+        if (page.sections.isEmpty()) {
+            Timber.w("Home continuation returned no sections; token looks spent")
+            return false
+        }
+        appendHomeSections(filterHomeSections(page, hideExplicit, hideVideoSongs, hideYoutubeShorts), dedupe)
+        return true
+    }
+
+    /**
+     * Minta visitorData baru untuk sesi logged-out, lalu simpan supaya
+     * pemuatan berikutnya dan cold start berikutnya ikut pakai yang baru —
+     * jalurnya sama seperti App.kt saat DataStore belum punya visitorData.
+     * Best-effort: kalau gagal, lanjut saja dengan sesi lama.
+     */
+    private suspend fun refreshVisitorData() {
+        runCatching {
+            YouTube.visitorData().getOrNull()?.let { fresh ->
+                YouTube.visitorData = fresh
+                runCatching {
+                    context.safeDataStoreEdit { settings ->
+                        settings[VisitorDataKey] = fresh
+                    }
+                }.onFailure {
+                    Timber.w(it, "Could not persist refreshed visitor data")
+                }
+            }
+        }.onFailure {
+            Timber.w(it, "Visitor-data refresh failed; continuing with the old session")
+        }
+    }
+
+    /**
+     * Pulihkan feed beranda secara otomatis, tanpa perlu ketukan user.
+     * Urutannya: (0) tidak ada continuation — pemuatan awal pernah gagal,
+     * fetch ulang halaman pertama; (1) ulangi continuation yang sama
+     * (blip jaringan / YouTube); (2) segarkan visitorData lalu coba
+     * continuation yang sama sekali lagi; (3) fetch ulang halaman home untuk
+     * continuation baru, lalu lanjut memuat dari sana (item yang sudah
+     * tampil dibuang supaya tidak duplikat). True kalau feed berhasil maju
+     * atau dipastikan tidak ada konten lagi; false kalau semua tahap gagal —
+     * baru saat itu tombol "Coba lagi" tampil sebagai jalan terakhir.
+     */
+    private suspend fun recoverHomeFeed(
+        continuation: String?,
+        hideExplicit: Boolean,
+        hideVideoSongs: Boolean,
+        hideYoutubeShorts: Boolean,
+    ): Boolean {
+        if (continuation == null) {
+            // homePage sudah ada isinya tapi tidak ada continuation: feed
+            // memang habis, bukan error — jangan fetch ulang dan jangan
+            // tampilkan tombol coba lagi.
+            if (homePage.value?.sections?.isNotEmpty() == true) return true
+            val page = fetchHomePage(null, maxAttempts = 2).getOrNull() ?: return false
+            if (page.sections.isEmpty()) return false
+            homePage.value = filterHomeSections(page, hideExplicit, hideVideoSongs, hideYoutubeShorts)
+            return true
+        }
+
+        if (tryAppendHomeContinuation(continuation, hideExplicit, hideVideoSongs, hideYoutubeShorts)) return true
+
+        refreshVisitorData()
+        if (tryAppendHomeContinuation(continuation, hideExplicit, hideVideoSongs, hideYoutubeShorts, maxAttempts = 1)) return true
+
+        val freshPage = fetchHomePage(null, maxAttempts = 2).getOrNull() ?: return false
+        if (freshPage.sections.isEmpty()) return false
+        val newContinuation = freshPage.continuation
+        if (newContinuation == null) {
+            // Home yang baru pun tidak punya halaman berikut: feed memang
+            // habis. Kosongkan continuation lama supaya trigger scroll tidak
+            // menembak token mati itu berulang-ulang.
+            homePage.value = homePage.value?.copy(continuation = null)
+            return true
+        }
+        if (newContinuation == continuation) return false
+        return tryAppendHomeContinuation(newContinuation, hideExplicit, hideVideoSongs, hideYoutubeShorts, dedupe = true, maxAttempts = 2)
     }
 
     fun toggleChip(chip: HomePage.Chip?) {
