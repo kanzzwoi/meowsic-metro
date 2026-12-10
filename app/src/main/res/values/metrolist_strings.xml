@@ -1154,6 +1154,9 @@
     <string name="youtube_channels_failed">Couldn\'t retrieve the YouTube channels for this account. Please try again.</string>
     <string name="authentication_data_extraction_failed">Couldn\'t read the YouTube Music session. Please try again.</string>
     <string name="login_failed_with_error">Login failed: %1$s</string>
+    <string name="page_load_failed_with_error">Failed to load page: %1$s</string>
+    <string name="sign_in_to_youtube_music">Sign in to YouTube Music</string>
+    <string name="complete_sign_in">Complete sign-in</string>
     <string name="stream_client">Stream client</string>
     <string name="format_player_hash">Player hash</string>
     <string name="format_cipher_support_added">Cipher support added</string>
