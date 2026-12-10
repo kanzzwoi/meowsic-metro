@@ -91,6 +91,7 @@ import com.metrolist.music.utils.safeDataStoreEdit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -104,6 +105,14 @@ private enum class LoginStage {
     SwitchingAccount,
     Completing,
 }
+
+// How long the loading spinner stays visible after a login page reports
+// finished (or after a same-document step change): Google paints each
+// sign-in step with JavaScript after the document load event, so hiding the
+// spinner at onPageFinished leaves a blank white WebView until the step
+// renders. The delay covers that paint gap; it starts at the load event,
+// which precedes the visible blank frame.
+private const val LOGIN_PAGE_SETTLE_DELAY_MS = 1500L
 
 private data class AuthData(
     val cookie: String,
@@ -171,6 +180,23 @@ fun LoginScreen(
     val jsInterface = remember { LoginJsInterface() }
     var loginStage by remember { mutableStateOf(LoginStage.Authenticating) }
     var isLoading by remember { mutableStateOf(true) }
+    // Settle state: keeps the spinner over the WebView after the document
+    // load event until the page's JavaScript has had time to paint, and
+    // re-shows it when Google swaps sign-in steps without a full page load
+    // (no onPageStarted fires for those). onPageFinished alone is not
+    // "content is visible" for Google's sign-in pages.
+    var isPageSettling by remember { mutableStateOf(false) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    var lastHistoryUrl by remember { mutableStateOf<String?>(null) }
+
+    fun scheduleSettleHide() {
+        settleJob?.cancel()
+        settleJob =
+            coroutineScope.launch {
+                delay(LOGIN_PAGE_SETTLE_DELAY_MS)
+                isPageSettling = false
+            }
+    }
     var onYouTubeMusic by remember { mutableStateOf(false) }
     val popupWebViews = remember { mutableSetOf<WebView>() }
     val surfaceColor = MaterialTheme.colorScheme.surface
@@ -399,6 +425,7 @@ fun LoginScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            settleJob?.cancel()
             popupWebViews.toList().forEach(WebView::disposeLoginWebView)
             popupWebViews.clear()
             webViewRef?.disposeLoginWebView()
@@ -468,6 +495,8 @@ fun LoginScreen(
                                     favicon: Bitmap?,
                                 ) {
                                     super.onPageStarted(view, url, favicon)
+                                    settleJob?.cancel()
+                                    isPageSettling = false
                                     isLoading = true
                                 }
 
@@ -476,6 +505,12 @@ fun LoginScreen(
                                     url: String?,
                                 ) {
                                     isLoading = false
+                                    // Don't drop the spinner yet: the page's
+                                    // visible content is painted by JavaScript
+                                    // after this callback, and until then the
+                                    // WebView is blank white.
+                                    isPageSettling = true
+                                    scheduleSettleHide()
                                     onPageFinishedForLogin(url)
                                 }
 
@@ -488,6 +523,17 @@ fun LoginScreen(
                                     url?.let(Uri::parse)?.let {
                                         onYouTubeMusic = it.scheme == "https" && it.host == "music.youtube.com"
                                     }
+                                    // Same-document step changes (Google's
+                                    // sign-in swaps steps without a full page
+                                    // load) never fire onPageStarted: show the
+                                    // spinner again while the new step renders.
+                                    if (url != null && url != lastHistoryUrl &&
+                                        loginStage == LoginStage.Authenticating && !isLoading
+                                    ) {
+                                        isPageSettling = true
+                                        scheduleSettleHide()
+                                    }
+                                    lastHistoryUrl = url
                                 }
 
                                 override fun onReceivedError(
@@ -503,6 +549,8 @@ fun LoginScreen(
                                     coroutineScope.launch {
                                         errorMessage = context.getString(R.string.page_load_failed_with_error, error.description)
                                     }
+                                    settleJob?.cancel()
+                                    isPageSettling = false
                                     isLoading = false
                                 }
 
@@ -587,6 +635,7 @@ fun LoginScreen(
                             }
                         addJavascriptInterface(jsInterface, "Android")
                         isLoading = true
+                        isPageSettling = false
                         if (isSwitchingChannel) {
                             restoreYouTubeCookies(YouTube.cookie)
                         }
@@ -601,7 +650,7 @@ fun LoginScreen(
                 },
             )
 
-            if ((isLoading && loginStage != LoginStage.SelectingAccount) ||
+            if (((isLoading || isPageSettling) && loginStage != LoginStage.SelectingAccount) ||
                 loginStage == LoginStage.CheckingAccounts ||
                 loginStage == LoginStage.Completing
             ) {
