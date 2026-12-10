@@ -72,6 +72,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -697,6 +698,8 @@ fun HomeScreen(
 
     val isLoading: Boolean by viewModel.isLoading.collectAsStateWithLifecycle()
     val hasLoadedOnce: Boolean by viewModel.hasLoadedOnce.collectAsStateWithLifecycle()
+    val isLoadingMore: Boolean by viewModel.isLoadingMore.collectAsStateWithLifecycle()
+    val loadMoreError: Boolean by viewModel.loadMoreError.collectAsStateWithLifecycle()
     val isMoodAndGenresLoading = isLoading && explorePage?.moodAndGenres == null
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val isRandomizing by viewModel.isRandomizing.collectAsStateWithLifecycle()
@@ -793,7 +796,10 @@ fun HomeScreen(
                 ?.index
         }.collect { lastVisibleIndex ->
             val len = lazylistState.layoutInfo.totalItemsCount
-            if (lastVisibleIndex != null && lastVisibleIndex >= len - 3) {
+            // Jangan tembak ulang continuation yang sama kalau load-more baru
+            // saja gagal (upstream Metrolist memblokir trigger saat loadMoreError);
+            // user menekan "Coba lagi" di bawah untuk retry.
+            if (lastVisibleIndex != null && lastVisibleIndex >= len - 3 && !loadMoreError) {
                 viewModel.loadMoreYouTubeItems(homePage?.continuation)
             }
         }
@@ -2625,6 +2631,40 @@ fun HomeScreen(
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // Indikator load-more (pola yang sama dipakai OnlinePlaylistScreen
+                // dan upstream Metrolist v14.0.1): spinner selagi memuat halaman
+                // berikutnya, tombol "Coba lagi" kalau gagal — sebelumnya gagal
+                // load-more tidak terlihat sama sekali di UI.
+                if (isLoadingMore) {
+                    item(key = "home_load_more_loading") {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ContainedLoadingIndicator()
+                        }
+                    }
+                }
+
+                if (loadMoreError && !isLoadingMore && homePage?.sections?.isNotEmpty() == true) {
+                    item(key = "home_load_more_retry") {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            TextButton(onClick = { viewModel.retryLoadMore() }) {
+                                Text(text = stringResource(R.string.try_again))
                             }
                         }
                     }

@@ -39,6 +39,7 @@ import com.metrolist.music.db.entities.SpeedDialItem
 import com.metrolist.music.extensions.filterVideoSongs
 import com.metrolist.music.extensions.toEnum
 import com.metrolist.music.models.SimilarRecommendation
+import com.metrolist.music.playback.PlaybackLog
 import com.metrolist.music.utils.NetworkConnectivityObserver
 import com.metrolist.music.utils.SyncUtils
 import com.metrolist.music.utils.dataStore
@@ -52,6 +53,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -474,7 +476,15 @@ class HomeViewModel @Inject constructor(
                             if (filtered.isEmpty()) null else section.copy(items = filtered)
                         }
                     )
-                }.onFailure { reportException(it) }
+                }.onFailure {
+                    // Dulu gagalnya cuma printStackTrace ke logcat: beranda diam-diam
+                    // berhenti di section lokal tanpa pesan error dan tanpa jejak di
+                    // playback.log. Catat ke playback.log supaya kegagalan jaringan
+                    // beranda bisa dibedakan dari kegagalan load-more di bawah.
+                    Timber.e(it, "Home initial load failed")
+                    PlaybackLog.log("home", "load awal gagal: ${it.javaClass.simpleName}: ${it.message}")
+                    reportException(it)
+                }
             }
 
             if (YouTube.cookie != null) {
@@ -574,6 +584,21 @@ class HomeViewModel @Inject constructor(
     }
 
     private val _isLoadingMore = MutableStateFlow(false)
+    val isLoadingMore = _isLoadingMore.asStateFlow()
+
+    // Gagal load-more dulu ditelan diam-diam (getOrNull() -> return tanpa log,
+    // tanpa state error, tanpa tombol coba lagi), sementara trigger scroll di
+    // HomeScreen terus menembak continuation yang sama yang gagal. Pola ini
+    // meniru upstream Metrolist v14.0.1 (isLoadingMore + loadMoreError +
+    // tombol "Try again") dan OnlinePlaylistViewModel di repo ini.
+    private val _loadMoreError = MutableStateFlow(false)
+    val loadMoreError = _loadMoreError.asStateFlow()
+
+    /** Coba lagi memuat halaman beranda berikutnya dengan continuation terakhir. */
+    fun retryLoadMore() {
+        loadMoreYouTubeItems(homePage.value?.continuation)
+    }
+
     fun loadMoreYouTubeItems(continuation: String?) {
         if (continuation == null || _isLoadingMore.value) return
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
@@ -582,7 +607,14 @@ class HomeViewModel @Inject constructor(
 
         viewModelScope.launch(Dispatchers.IO) {
             _isLoadingMore.value = true
-            val nextSections = YouTube.home(continuation).getOrNull() ?: run {
+            _loadMoreError.value = false
+            val result = YouTube.home(continuation)
+            val nextSections = result.getOrNull()
+            if (nextSections == null) {
+                val error = result.exceptionOrNull()
+                Timber.e(error, "Home load-more failed")
+                PlaybackLog.log("home", "load-more gagal: ${error?.javaClass?.simpleName}: ${error?.message}")
+                _loadMoreError.value = true
                 _isLoadingMore.value = false
                 return@launch
             }
