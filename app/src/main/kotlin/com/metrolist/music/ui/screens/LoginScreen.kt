@@ -7,11 +7,9 @@ package com.metrolist.music.ui.screens
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
-import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -53,7 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -114,7 +111,6 @@ fun LoginScreen(
     val coroutineScope = rememberCoroutineScope()
     val jsInterface = remember { LoginJsInterface() }
     var loginStage by remember { mutableStateOf(LoginStage.Authenticating) }
-    var isLoading by remember { mutableStateOf(true) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var accounts by remember { mutableStateOf<List<YouTubeAccount>>(emptyList()) }
     var selectedAccount by remember { mutableStateOf<YouTubeAccount?>(null) }
@@ -332,39 +328,14 @@ fun LoginScreen(
                                 return true
                             }
 
-                            override fun onPageStarted(
-                                view: WebView,
-                                url: String?,
-                                favicon: Bitmap?,
-                            ) {
-                                super.onPageStarted(view, url, favicon)
-                                isLoading = true
-                            }
-
                             override fun onPageFinished(
                                 view: WebView,
                                 url: String?,
                             ) {
-                                isLoading = false
                                 val pageUri = url?.let(Uri::parse)
                                 if (pageUri?.scheme == "https" && pageUri.host == "music.youtube.com") {
                                     handleAuthenticatedPage()
                                 }
-                            }
-
-                            override fun onReceivedError(
-                                view: WebView,
-                                request: WebResourceRequest?,
-                                error: WebResourceError,
-                            ) {
-                                super.onReceivedError(view, request, error)
-                                if (request?.isForMainFrame != true) return
-                                isLoading = false
-                                errorMessage =
-                                    context.getString(
-                                        R.string.login_failed_with_error,
-                                        error.description?.toString().orEmpty(),
-                                    )
                             }
                         }
                     settings.apply {
@@ -375,10 +346,6 @@ fun LoginScreen(
                         displayZoomControls = false
                     }
                     addJavascriptInterface(jsInterface, "Android")
-                    // A WebView paints white until the page renders. The app is
-                    // dark, so every Google sign-in redirect flashed white.
-                    // Paint the theme surface instead while pages load.
-                    setBackgroundColor(MaterialTheme.colorScheme.surface.toArgb())
                     webViewRef = this
                     if (isSwitchingChannel) {
                         restoreYouTubeCookies(YouTube.cookie)
@@ -394,10 +361,7 @@ fun LoginScreen(
             },
         )
 
-        if ((isLoading && loginStage == LoginStage.Authenticating) ||
-            loginStage == LoginStage.CheckingAccounts ||
-            loginStage == LoginStage.Completing
-        ) {
+        if (loginStage == LoginStage.CheckingAccounts || loginStage == LoginStage.Completing) {
             CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
 
