@@ -112,9 +112,6 @@ fun LoginScreen(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    // Read the theme colour in @Composable scope: the AndroidView factory
-    // below is not a @Composable context and cannot call MaterialTheme.
-    val surfaceColor = MaterialTheme.colorScheme.surface
     val jsInterface = remember { LoginJsInterface() }
     var loginStage by remember { mutableStateOf(LoginStage.Authenticating) }
     var isLoading by remember { mutableStateOf(true) }
@@ -381,7 +378,7 @@ fun LoginScreen(
                     // A WebView paints white until the page renders. The app is
                     // dark, so every Google sign-in redirect flashed white.
                     // Paint the theme surface instead while pages load.
-                    setBackgroundColor(surfaceColor.toArgb())
+                    setBackgroundColor(MaterialTheme.colorScheme.surface.toArgb())
                     webViewRef = this
                     if (isSwitchingChannel) {
                         restoreYouTubeCookies(YouTube.cookie)
