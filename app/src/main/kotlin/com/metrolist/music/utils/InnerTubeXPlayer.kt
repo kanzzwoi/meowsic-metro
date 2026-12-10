@@ -3,7 +3,6 @@ package com.metrolist.music.utils
 import android.content.Context
 import android.net.ConnectivityManager
 import com.metrolist.innertube.YouTube
-import com.metrolist.innertube.models.SongItem
 import com.metrolist.innertube.models.Thumbnail
 import com.metrolist.innertube.models.Thumbnails
 import com.metrolist.innertube.models.response.PlayerResponse
@@ -25,7 +24,6 @@ import com.metrolist.innertubex.extraction.YtConfigParserImpl
 import com.metrolist.innertubex.extraction.generateClientPlaybackNonce
 import com.metrolist.innertubex.extraction.strategy.PoTokenProviderKind
 import com.metrolist.music.constants.AudioQuality
-import com.metrolist.music.playback.PlaybackLog
 import com.metrolist.music.utils.potoken.PoTokenGenerator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -38,43 +36,6 @@ object InnerTubeXPlayer {
     private const val TAG = "InnerTubeXPlayer"
     private const val STREAM_CLIENT_FAILURE_TTL_MS = 5 * 60 * 1000L
     private const val DEFAULT_STREAM_TTL_SECONDS = 5 * 60
-    private const val SEARCH_FALLBACK_DURATION_TOLERANCE_SECONDS = 10
-
-    // Title words/phrases that mark a candidate as a different version of a
-    // song rather than the same recording. Checked against the raw title
-    // (before normalizeForMatch strips parenthesised parts like "(Live)").
-    private val VARIANT_WORDS =
-        setOf(
-            "cover",
-            "remix",
-            "live",
-            "sped",
-            "speed",
-            "slowed",
-            "unplugged",
-            "acoustic",
-            "instrumental",
-            "karaoke",
-            "reverb",
-            "nightcore",
-            "lullaby",
-            "tiktok",
-            "8d",
-        )
-    private val VARIANT_PHRASES =
-        listOf(
-            "sped up",
-            "speed up",
-            "slowed down",
-            "slowed + reverb",
-            "slowed and reverb",
-            "8d audio",
-        )
-
-    // Last-resort title/artist search: old id -> replacement SongItem that
-    // played. Memory-only; the old library/playlist entry is never rewritten.
-    private val searchFallbackReplacements = java.util.concurrent.ConcurrentHashMap<String, SongItem>()
-    private val searchFallbackMisses = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     @Volatile
     private var applicationContext: Context? = null
@@ -139,167 +100,6 @@ object InnerTubeXPlayer {
         } catch (error: Exception) {
             Result.failure(error)
         }
-
-    /**
-     * Result of a playback extraction that may have used the search fallback:
-     * [playbackData] is the stream to play, [replacement] is the SongItem it
-     * actually comes from when the original id was UNAVAILABLE, or null when
-     * the original id played directly.
-     */
-    data class PlaybackWithFallback(
-        val playbackData: PlaybackData,
-        val replacement: SongItem?,
-    )
-
-    /**
-     * Playback-only last resort for tracks whose direct extraction fails as
-     * UNAVAILABLE (e.g. an old track id that YouTube no longer serves, like
-     * Bertaut Xh93FL06JwQ). Searches "$title $artist" and plays a different
-     * entry only if it passes every safeguard: same title, ALL original
-     * artists including featured ones, duration within ±10 seconds, and no
-     * cover/remix/live/sped-up-style variant wording in the title. If nothing
-     * passes, the original error is returned unchanged. The caller is expected
-     * to swap the playing queue item to the returned SongItem, so what is shown
-     * (title/artists/thumbnail/duration) is the song actually heard; the old
-     * library/playlist entry is left as-is and falls back again next time.
-     * Never retried recursively, and never used for downloads (DownloadUtil
-     * calls playerResponseForPlayback directly).
-     */
-    suspend fun playerResponseForPlaybackWithSearchFallback(
-        videoId: String,
-        title: String?,
-        artistNames: List<String>,
-        originalDurationSeconds: Int?,
-        audioQuality: AudioQuality,
-        connectivityManager: ConnectivityManager,
-        contentHints: ContentHints = ContentHints(),
-        allowBoundedRange: Boolean = true,
-    ): Result<PlaybackWithFallback> {
-        val first =
-            playerResponseForPlayback(
-                videoId,
-                null,
-                audioQuality,
-                connectivityManager,
-                contentHints,
-                allowBoundedRange,
-            )
-        if (first.isSuccess) return first.map { PlaybackWithFallback(it, null) }
-        val error = first.exceptionOrNull()
-        val unavailable =
-            error is StreamResolveException && error.reason == StreamResolveException.Reason.UNAVAILABLE ||
-                error is IllegalArgumentException
-        if (!unavailable) return first.map { PlaybackWithFallback(it, null) }
-        val cleanTitle = title?.trim().orEmpty()
-        if (cleanTitle.isBlank()) return first.map { PlaybackWithFallback(it, null) }
-        searchFallbackReplacements[videoId]?.let { cached ->
-            PlaybackLog.log(
-                "search-fallback",
-                "UNAVAILABLE $videoId ($cleanTitle) retrying cached replacement ${cached.id} (${cached.title})",
-            )
-            val cachedResult = playerResponseForPlayback(
-                cached.id,
-                null,
-                audioQuality,
-                connectivityManager,
-                contentHints,
-                allowBoundedRange,
-            )
-            if (cachedResult.isSuccess) return cachedResult.map { PlaybackWithFallback(it, cached) }
-            searchFallbackReplacements.remove(videoId, cached)
-            return first.map { PlaybackWithFallback(it, null) }
-        }
-        if (videoId in searchFallbackMisses) return first.map { PlaybackWithFallback(it, null) }
-        val replacement =
-            try {
-                findReplacement(videoId, cleanTitle, artistNames, originalDurationSeconds)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                null
-            } ?: run {
-                searchFallbackMisses.add(videoId)
-                PlaybackLog.log("search-fallback", "UNAVAILABLE $videoId ($cleanTitle): no candidate passed safeguards")
-                return first.map { PlaybackWithFallback(it, null) }
-            }
-        searchFallbackReplacements[videoId] = replacement
-        PlaybackLog.log("search-fallback", "UNAVAILABLE $videoId ($cleanTitle) -> ${replacement.id} (${replacement.title})")
-        Timber.tag(TAG).i("Search fallback for $videoId: ${replacement.id}")
-        return playerResponseForPlayback(
-            replacement.id,
-            null,
-            audioQuality,
-            connectivityManager,
-            contentHints,
-            allowBoundedRange,
-        ).map { PlaybackWithFallback(it, replacement) }
-    }
-
-    /**
-     * The replacement SongItem previously found for [videoId], if any. Lets the
-     * resolver swap the queue item to the replacement even when the stream is
-     * served from a cache and no fresh extraction runs.
-     */
-    fun fallbackReplacementFor(videoId: String): SongItem? = searchFallbackReplacements[videoId]
-
-    private suspend fun findReplacement(
-        videoId: String,
-        title: String,
-        artistNames: List<String>,
-        originalDurationSeconds: Int?,
-    ): SongItem? {
-        val query = (listOf(title) + artistNames).joinToString(" ").trim()
-        val result = YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrNull() ?: return null
-        val wantTitle = normalizeForMatch(title)
-        val wantArtists = artistNames.map(::normalizeForMatch).filter { it.isNotBlank() }
-        val originalDuration = originalDurationSeconds?.takeIf { it > 0 }
-        for (item in result.items) {
-            val song = item as? SongItem ?: continue
-            if (song.id == videoId) continue
-            val gotTitle = normalizeForMatch(song.title)
-            if (gotTitle != wantTitle && !gotTitle.contains(wantTitle) && !wantTitle.contains(gotTitle)) continue
-            if (isVariantTitle(song.title)) continue
-            if (wantArtists.isNotEmpty()) {
-                val gotArtists = song.artists.map { normalizeForMatch(it.name) }
-                val allArtistsMatch =
-                    wantArtists.all { want ->
-                        gotArtists.any { got -> got == want || got.contains(want) || want.contains(got) }
-                    }
-                if (!allArtistsMatch) continue
-            }
-            if (originalDuration != null) {
-                // Both durations are seconds: SongEntity.duration and
-                // SongItem.duration (PageHelper.extractDuration + parseTime).
-                // A candidate whose duration is unknown cannot be verified,
-                // so it is rejected rather than played on trust.
-                val candidateDuration = song.duration ?: continue
-                if (kotlin.math.abs(candidateDuration - originalDuration) > SEARCH_FALLBACK_DURATION_TOLERANCE_SECONDS) continue
-            }
-            return song
-        }
-        return null
-    }
-
-    /** True when the raw title marks the track as a different version (a live, remix, cover, sped-up, ... take). */
-    private fun isVariantTitle(rawTitle: String): Boolean {
-        val lower = rawTitle.lowercase()
-        if (VARIANT_PHRASES.any { lower.contains(it) }) return true
-        val tokens =
-            lower
-                .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-                .trim()
-                .split(Regex("\\s+"))
-                .filter { it.isNotBlank() }
-        return tokens.any { it in VARIANT_WORDS }
-    }
-
-    private fun normalizeForMatch(text: String): String =
-        text
-            .lowercase()
-            .replace(Regex("\\([^)]*\\)|\\[[^]]*\\]"), " ")
-            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-            .trim()
-            .replace(Regex("\\s+"), " ")
 
     internal fun markStreamClientFailed(
         videoId: String,

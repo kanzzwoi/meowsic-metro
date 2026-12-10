@@ -2571,14 +2571,6 @@ class MusicService :
             }
         }
         lastTransitionedMediaId = mediaItem?.mediaId
-        // Search-fallback full switch for prefetched items: if this item's
-        // stream was resolved through the fallback while it was still a later
-        // queue item, the resolver's swap was skipped (it was not current
-        // then) and its source is already prepared, so no fresh resolution
-        // will run. Swap it now that it is current; the replacement lookup
-        // no-ops for the replacement id itself, so the swap's own transition
-        // cannot recurse.
-        mediaItem?.let { scheduleSearchFallbackSwap(it.mediaId) { player } }
         initialBufferRecoveryJob?.cancel()
         initialBufferRecoveryJob = null
         initialBufferRecoveryAttemptedMediaId = null
@@ -3871,56 +3863,6 @@ class MusicService :
         }
     }
 
-    /**
-     * Full switch for the search fallback: if [oldMediaId] previously fell back
-     * to a replacement song, swap the currently playing queue item to that
-     * replacement (built with the same SongItem.toMediaItem() helper as normal
-     * search results, so title/artists/thumbnail/duration all become the
-     * replacement's). What is shown is then the song actually heard, and
-     * stats/history — which onPlaybackStatsReady keys on mediaId — follow the
-     * replacement. The old library/playlist entry is never touched.
-     *
-     * Runs on the Main thread because ExoPlayer may only be touched from the
-     * thread that created it; the resolver runs on a loader thread. No-op when
-     * there is no fallback for the id, or when the id is not the item currently
-     * playing (e.g. this resolution was a prefetch of a later queue item —
-     * the onMediaItemTransition hook covers that case once it becomes
-     * current). The replacement item's stream is already in songUrlCache under
-     * the replacement id, so reloading it needs no fresh extraction, and the
-     * item is still at position 0 when the swap lands. Repeat mode is restored
-     * after the swap because replacing the current item fires a
-     * PLAYLIST_CHANGED transition, which onMediaItemTransition treats as a
-     * manual change and would otherwise switch repeat off.
-     */
-    private fun scheduleSearchFallbackSwap(
-        oldMediaId: String,
-        playerProvider: () -> ExoPlayer?,
-    ) {
-        val replacement = InnerTubeXPlayer.fallbackReplacementFor(oldMediaId) ?: return
-        scope.launch {
-            val player = playerProvider() ?: return@launch
-            val index = player.currentMediaItemIndex
-            if (index == C.INDEX_UNSET) return@launch
-            if (player.currentMediaItem?.mediaId != oldMediaId) return@launch
-            if (player.getMediaItemAt(index).mediaId != oldMediaId) return@launch
-            val savedRepeatMode = player.repeatMode
-            player.replaceMediaItem(index, replacement.toMediaItem())
-            if (player.repeatMode != savedRepeatMode) player.repeatMode = savedRepeatMode
-            // The replacement needs its own song row, or the play can never be
-            // counted: onPlaybackStatsReady's UPDATE ... WHERE id = ... is a
-            // silent no-op without a row, and the Event insert would hit its
-            // foreign key to song. Same insert recoverSong performs for any
-            // song played from search results; the old entry is untouched.
-            scope.launch(Dispatchers.IO) {
-                database.query { insert(replacement.toMediaMetadata()) }
-            }
-            PlaybackLog.log(
-                "search-fallback",
-                "Queue item $oldMediaId swapped to ${replacement.id} (${replacement.title})",
-            )
-        }
-    }
-
     private fun createDataSourceFactory(
         normalizationProcessor: VolumeNormalizationAudioProcessor,
         playerProvider: () -> ExoPlayer?,
@@ -3955,43 +3897,36 @@ class MusicService :
                     }
 
                 if (downloadCache.isCached(mediaId, dataSpec.position, requiredLength)) {
-                    // No fallback swap here: a downloaded file is the original
-                    // song's own bytes (downloads never use the fallback), so
-                    // the original metadata is correct for what will be heard.
                     recoverSongDeduped(mediaId)
                     return@Factory dataSpec
                 }
 
                 if (usePlayerCache && playerCache.isCached(mediaId, dataSpec.position, requiredLength)) {
                     recoverSongDeduped(mediaId)
-                    scheduleSearchFallbackSwap(mediaId, playerProvider)
                     return@Factory dataSpec
                 }
 
                 songUrlCache[mediaId]?.let { cachedStream ->
                     recoverSongDeduped(mediaId)
                     currentStreamClient.value = cachedStream.clientName
-                    scheduleSearchFallbackSwap(mediaId, playerProvider)
                     return@Factory dataSpec.withResolvedStream(cachedStream)
                 }
             } else {
                 Timber.tag(TAG).i("BYPASSING CACHE for $mediaId due to quality change")
             }
 
+            val cacheGeneration = songUrlCache.generation(mediaId)
             Timber.tag(TAG).i("FETCHING STREAM: $mediaId | quality=$audioQuality")
-            val fallbackResult =
+            val playbackData =
                 runBlocking(Dispatchers.IO) {
-                    val song = database.song(mediaId).first()
-                    InnerTubeXPlayer.playerResponseForPlaybackWithSearchFallback(
+                    val song = database.songEntity(mediaId)
+                    InnerTubeXPlayer.playerResponseForPlayback(
                         mediaId,
-                        title = song?.song?.title,
-                        artistNames = song?.artists?.map { it.name }.orEmpty(),
-                        originalDurationSeconds = song?.song?.duration,
                         audioQuality = audioQuality,
                         connectivityManager = connectivityManager,
                         contentHints = ContentHints(
-                            isExplicit = song?.song?.explicit,
-                            isUploaded = song?.song?.isUploaded,
+                            isExplicit = song?.explicit,
+                            isUploaded = song?.isUploaded,
                         ),
                     )
                 }.getOrElse { throwable ->
@@ -4026,13 +3961,10 @@ class MusicService :
                     }
                 }
 
-            val nonNullPlayback = fallbackResult.playbackData
-            // The stream, format row, song recovery and stream cache below all
-            // key on the song actually heard: the replacement id when the
-            // search fallback fired, otherwise the requested id. Stats and
-            // history therefore follow the replacement, and the old
-            // library/playlist entry is never rewritten.
-            val streamMediaId = fallbackResult.replacement?.id ?: mediaId
+            val nonNullPlayback =
+                requireNotNull(playbackData) {
+                    getString(R.string.error_unknown)
+                }
             run {
                 val format = nonNullPlayback.format
                 val loudnessDb = nonNullPlayback.audioConfig?.loudnessDb
@@ -4040,14 +3972,14 @@ class MusicService :
 
                 Timber
                     .tag(TAG)
-                    .d("Storing format for $streamMediaId with loudnessDb: $loudnessDb, perceptualLoudnessDb: $perceptualLoudnessDb")
+                    .d("Storing format for $mediaId with loudnessDb: $loudnessDb, perceptualLoudnessDb: $perceptualLoudnessDb")
                 if (loudnessDb == null && perceptualLoudnessDb == null) {
-                    Timber.tag(TAG).w("No loudness data available from YouTube for video: $streamMediaId")
+                    Timber.tag(TAG).w("No loudness data available from YouTube for video: $mediaId")
                 }
                 applyAudioNormalizationBeforePlayback(
                     processor = normalizationProcessor,
                     playerProvider = playerProvider,
-                    mediaId = streamMediaId,
+                    mediaId = mediaId,
                     loudnessDb = loudnessDb,
                     perceptualLoudnessDb = perceptualLoudnessDb,
                 )
@@ -4056,7 +3988,7 @@ class MusicService :
                     database.query {
                         upsert(
                             FormatEntity(
-                                id = streamMediaId,
+                                id = mediaId,
                                 itag = format.itag,
                                 mimeType = format.mimeType.substringBefore(";"),
                                 codecs =
@@ -4074,8 +4006,8 @@ class MusicService :
                             ),
                         )
                     }
-                } ?: Timber.tag(TAG).w("Skipping format persistence without content length for $streamMediaId")
-                recoverSongDeduped(streamMediaId, nonNullPlayback)
+                } ?: Timber.tag(TAG).w("Skipping format persistence without content length for $mediaId")
+                recoverSongDeduped(mediaId, nonNullPlayback)
 
                 if (bypassCacheForQualityChange.remove(mediaId)) {
                     Timber.tag(TAG).d("Cleared bypass cache flag for $mediaId after fresh fetch")
@@ -4085,7 +4017,7 @@ class MusicService :
                 currentStreamClient.value = nonNullPlayback.streamClient
 
                 songUrlCache.put(
-                    mediaId = streamMediaId,
+                    mediaId = mediaId,
                     url = streamUrl,
                     requestHeaders = nonNullPlayback.streamHeaders,
                     clientName = nonNullPlayback.streamClient,
@@ -4093,13 +4025,8 @@ class MusicService :
                     requireBoundedRange = nonNullPlayback.requireBoundedRange,
                     rangeChunkSizeBytes = nonNullPlayback.rangeChunkSizeBytes,
                     useRangeChunks = nonNullPlayback.useRangeChunks,
-                    expectedGeneration = songUrlCache.generation(streamMediaId),
+                    expectedGeneration = cacheGeneration,
                 )
-
-                // Swap the queue item only after the replacement stream is
-                // cached under the replacement id, so the swapped item's
-                // reload hits the cache instead of extracting again.
-                scheduleSearchFallbackSwap(mediaId, playerProvider)
 
                 return@Factory dataSpec.withResolvedStream(
                     CachedStreamUrl(
