@@ -20,8 +20,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -29,7 +32,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.Locale
 import javax.inject.Inject
 
 /** Satu lagu di Raport Meowsic. */
@@ -65,19 +70,77 @@ data class RecapAlbum(
     val playCount: Int,
 )
 
-/** Semua data Raport Meowsic untuk satu tahun. */
+/** Rentang data Raport: semua waktu, satu tahun kalender (ala Spotify
+ * Wrapped: 1 Januari sampai hari ini), atau satu bulan kalender.
+ * Query statistik (DAO) sudah menerima rentang tanggal, jadi tiap
+ * pilihan di sini tinggal memetakan ke from/to. */
+sealed interface RecapRange {
+    data object AllTime : RecapRange
+    data class Year(val year: Int) : RecapRange
+    data class Month(val year: Int, val month: Int) : RecapRange
+
+    /** Awal rentang — query DAO pakai timestamp > from. */
+    val from: LocalDateTime
+        get() = when (this) {
+            AllTime -> LocalDateTime.of(1970, 1, 1, 0, 0)
+            is Year -> LocalDateTime.of(year, 1, 1, 0, 0)
+            is Month -> LocalDateTime.of(year, month, 1, 0, 0)
+        }
+
+    /** Akhir rentang — query DAO pakai timestamp <= to. */
+    val to: LocalDateTime
+        get() = when (this) {
+            AllTime -> LocalDateTime.now()
+            is Year -> LocalDateTime.of(year + 1, 1, 1, 0, 0)
+            is Month -> LocalDateTime.of(year, month, 1, 0, 0).plusMonths(1)
+        }
+
+    /** Tahun yang tampil di strip vertikal slide ringkasan + struk. */
+    val displayYear: Int
+        get() = when (this) {
+            AllTime -> LocalDate.now().year
+            is Year -> year
+            is Month -> year
+        }
+
+    /** Nama bulan Indonesia (khusus Month), mis. "Desember". */
+    val monthName: String
+        get() = if (this is Month) {
+            java.time.Month.of(month)
+                .getDisplayName(java.time.format.TextStyle.FULL, Locale.forLanguageTag("id"))
+        } else ""
+
+    /** Teks pil di slide sampul. */
+    val coverPill: String
+        get() = when (this) {
+            AllTime -> "RAPORT SEMUA WAKTU"
+            is Year -> "RAPORT TAHUN $year"
+            is Month -> "RAPORT ${monthName.uppercase(Locale.forLanguageTag("id"))} $year"
+        }
+
+    /** Teks layar kosong kalau tidak ada lagu yang diputar di rentang ini. */
+    val emptyText: String
+        get() = when (this) {
+            AllTime -> "Belum ada data sama sekali"
+            is Year -> "Belum ada data $year"
+            is Month -> "Belum ada data $monthName $year"
+        }
+}
+
+/** Semua data Raport Meowsic untuk satu rentang (semua waktu / setahun / sebulan). */
 data class RecapData(
+    val range: RecapRange,
     val year: Int,
     // Nama Bersama tersimpan (ListenTogetherUsernameKey, fallback
     // "human" kalau kosong) — dipakai struk nota (ORDER FOR / CARDHOLDER).
     val username: String,
     val topSongs: List<RecapSong>,
     val totalTimeMs: Long,
-    // Jumlah lagu BERBEDA yang diputar sepanjang tahun (bukan top 10):
+    // Jumlah lagu BERBEDA yang diputar di rentang terpilih (bukan top 10):
     // dipakai statistik "Total Lagu" di slide lagu. Meowsic tidak
     // mencatat genre per lagu, jadi ini pengganti "Genre Teratas".
     val totalSongs: Int,
-    // Jumlah artis BERBEDA yang diputar sepanjang tahun (sebelum
+    // Jumlah artis BERBEDA yang diputar di rentang terpilih (sebelum
     // take(5)): dipakai statistik "Total Artis" di slide artis.
     val totalArtists: Int,
     val topArtists: List<RecapArtist>,
@@ -86,13 +149,9 @@ data class RecapData(
 
 sealed interface RecapUiState {
     data object Loading : RecapUiState
-    data object Empty : RecapUiState
+    data class Empty(val text: String) : RecapUiState
     data class Ready(val data: RecapData) : RecapUiState
 }
-
-/** Tahun Raport yang sedang berjalan (dipakai rentang query Event
- * dan tahun vertikal di slide ringkasan — bukan hardcode di UI). */
-private const val RECAP_YEAR = 2026
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -102,23 +161,37 @@ constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
 ) : ViewModel() {
-    // Agregasi Raport 2026 dari tabel Event (lewat query statistik yang
-    // sama dengan layar Statistik): semua lagu yang diputar sepanjang
-    // 2026, lalu dikelompokkan di memori per lagu/artis/album.
+    // Rentang yang dipilih di dialog Wrapped (default: tahun berjalan,
+    // ala Spotify Wrapped). Diubah dari StatsScreen sebelum Raport dibuka.
+    private val _selectedRange = MutableStateFlow<RecapRange>(RecapRange.Year(LocalDate.now().year))
+    val selectedRange: StateFlow<RecapRange> = _selectedRange.asStateFlow()
+
+    fun selectRange(range: RecapRange) {
+        _selectedRange.value = range
+    }
+
+    // Agregasi Raport dari tabel Event (lewat query statistik yang
+    // sama dengan layar Statistik): semua lagu yang diputar di rentang
+    // terpilih, lalu dikelompokkan di memori per lagu/artis/album.
     val recapState: StateFlow<RecapUiState> =
-        context.dataStore.data
-            .map { prefs ->
-                (prefs[HideVideoSongsKey] ?: false) to
-                    (prefs[ListenTogetherUsernameKey]?.takeIf { it.isNotBlank() } ?: "human")
-            }.distinctUntilChanged()
-            .flatMapLatest { (hideVideoSongs, username) ->
+        combine(
+            _selectedRange,
+            context.dataStore.data
+                .map { prefs ->
+                    (prefs[HideVideoSongsKey] ?: false) to
+                        (prefs[ListenTogetherUsernameKey]?.takeIf { it.isNotBlank() } ?: "human")
+                }.distinctUntilChanged(),
+        ) { range, prefs -> range to prefs }
+            .flatMapLatest { (range, prefs) ->
+                val (hideVideoSongs, username) = prefs
                 database
                     .mostPlayedSongsStats(
-                        fromTimeStamp = LocalDateTime.of(RECAP_YEAR, 1, 1, 0, 0),
+                        fromTimeStamp = range.from,
                         limit = -1,
-                        toTimeStamp = LocalDateTime.of(RECAP_YEAR + 1, 1, 1, 0, 0),
+                        toTimeStamp = range.to,
                     ).map { songs ->
                         buildRecap(
+                            range,
                             if (hideVideoSongs) songs.filter { !it.isVideo } else songs,
                             username,
                         )
@@ -135,8 +208,8 @@ constructor(
                     }
             }.stateIn(viewModelScope, SharingStarted.Lazily, RecapUiState.Loading)
 
-    private fun buildRecap(songs: List<SongWithStats>, username: String): RecapUiState {
-        if (songs.isEmpty()) return RecapUiState.Empty
+    private fun buildRecap(range: RecapRange, songs: List<SongWithStats>, username: String): RecapUiState {
+        if (songs.isEmpty()) return RecapUiState.Empty(range.emptyText)
 
         val topSongs =
             songs
@@ -147,7 +220,7 @@ constructor(
         // Satu lagu yang punya beberapa artis dihitung penuh untuk tiap
         // artisnya, sama seperti statistik artis di layar Statistik.
         // Jumlah grup artis (sebelum take(5)) = total artis berbeda
-        // sepanjang tahun, dipakai statistik "Total Artis".
+        // di rentang terpilih, dipakai statistik "Total Artis".
         val artistGroups =
             songs
                 .flatMap { song -> song.artists.map { artist -> artist to song } }
@@ -199,11 +272,12 @@ constructor(
 
         return RecapUiState.Ready(
             RecapData(
-                year = RECAP_YEAR,
+                range = range,
+                year = range.displayYear,
                 username = username,
                 topSongs = topSongs,
                 totalTimeMs = songs.sumOf { it.timeListened ?: 0L },
-                // Daftar lengkap 2026 (hasil DAO limit -1), bukan top 10.
+                // Daftar lengkap rentang terpilih (hasil DAO limit -1), bukan top 10.
                 totalSongs = songs.size,
                 totalArtists = totalArtists,
                 topArtists = topArtists,

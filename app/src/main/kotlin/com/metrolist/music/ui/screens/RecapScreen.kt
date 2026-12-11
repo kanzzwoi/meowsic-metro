@@ -24,6 +24,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,10 +44,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -94,6 +97,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import com.metrolist.music.R
 import com.metrolist.music.viewmodels.RecapData
+import com.metrolist.music.viewmodels.RecapRange
 import com.metrolist.music.viewmodels.RecapUiState
 import com.metrolist.music.viewmodels.RecapViewModel
 import kotlinx.coroutines.Dispatchers
@@ -103,7 +107,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.time.LocalDate
+import java.time.Month
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 
 // Teks-teks Raport Meowsic (konten berbahasa Indonesia sesuai permintaan
@@ -111,7 +117,6 @@ import java.util.Locale
 // resource — raport ini memang berbahasa Indonesia.
 private const val RECAP_COVER_BRAND = "MEOWSIC"
 private const val RECAP_WATERMARK_BRAND = "meowsic"
-private const val RECAP_COVER_YEAR_PILL = "RAPORT TAHUN 2026"
 private const val RECAP_WEBSITE = "meowsic.web.id"
 private const val RECAP_TOP_SONGS_TITLE = "5 Lagu Favorit"
 private const val RECAP_TOP_SONGS_SUBTITLE = "lagu yang paling sering kamu putar"
@@ -128,7 +133,6 @@ private const val RECAP_TOTAL_ARTISTS_LABEL = "Total Artis"
 // literal (sama seperti referensi Spotify Wrapped).
 private const val RECAP_SUMMARY_TOP_ARTISTS = "Top Artists"
 private const val RECAP_SUMMARY_TOP_SONGS = "Top Songs"
-private const val RECAP_EMPTY_TEXT = "Belum ada data 2026"
 private const val RECAP_SAVED_MESSAGE = "Tersimpan di galeri"
 private const val RECAP_SAVE_FAILED_MESSAGE = "Gagal menyimpan"
 // Struk nota (Receiptify): teks hiasan ala struk, bukan string resource.
@@ -245,9 +249,99 @@ fun RecapScreen(
         ) {
             when (val state = recapState) {
                 RecapUiState.Loading -> RecapLoading()
-                RecapUiState.Empty -> RecapEmpty(onDismiss)
+                is RecapUiState.Empty -> RecapEmpty(text = state.text, onDismiss = onDismiss)
                 is RecapUiState.Ready -> RecapStory(data = state.data, onDismiss = onDismiss)
             }
+        }
+    }
+}
+
+/**
+ * Dialog pilihan rentang Wrapped — muncul pas tombol Wrapped di layar
+ * Statistik dipencet. Pilih satu = langsung buka Raport rentang itu.
+ * Tahunan = tahun kalender berjalan ala Spotify Wrapped (1 Januari
+ * sampai hari ini); Bulanan = bulan berjalan; Semua = sejak awal.
+ */
+@Composable
+fun RecapRangePickerDialog(
+    currentRange: RecapRange,
+    onSelect: (RecapRange) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val now = LocalDate.now()
+    val year = now.year
+    val monthName =
+        Month.of(now.monthValue)
+            .getDisplayName(TextStyle.FULL, Locale.forLanguageTag("id"))
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Pilih Wrapped",
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.sp,
+            )
+        },
+        text = {
+            Column {
+                RecapRangeOption(
+                    title = "Semua Statistik",
+                    subtitle = "Sejak awal memakai Meowsic",
+                    selected = currentRange is RecapRange.AllTime,
+                    onClick = { onSelect(RecapRange.AllTime) },
+                )
+                RecapRangeOption(
+                    title = "Tahunan ($year)",
+                    subtitle = "1 Januari $year – hari ini",
+                    selected = currentRange is RecapRange.Year,
+                    onClick = { onSelect(RecapRange.Year(year)) },
+                )
+                RecapRangeOption(
+                    title = "Bulanan ($monthName $year)",
+                    subtitle = "1 $monthName $year – hari ini",
+                    selected = currentRange is RecapRange.Month,
+                    onClick = { onSelect(RecapRange.Month(year, now.monthValue)) },
+                )
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "Batal", letterSpacing = 0.sp)
+            }
+        },
+    )
+}
+
+@Composable
+private fun RecapRangeOption(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(
+                text = title,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.sp,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = RECAP_GRAY,
+                letterSpacing = 0.sp,
+            )
         }
     }
 }
@@ -267,7 +361,7 @@ private fun RecapLoading() {
 }
 
 @Composable
-private fun RecapEmpty(onDismiss: () -> Unit) {
+private fun RecapEmpty(text: String, onDismiss: () -> Unit) {
     RecapSlideBackground(slide = 0) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -275,7 +369,7 @@ private fun RecapEmpty(onDismiss: () -> Unit) {
         ) {
             Spacer(Modifier.weight(1f))
             Text(
-                text = RECAP_EMPTY_TEXT,
+                text = text,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
@@ -503,7 +597,7 @@ private fun RecapSlideContent(
     data: RecapData,
 ) {
     when (slide) {
-        0 -> RecapCoverSlide()
+        0 -> RecapCoverSlide(data = data)
         1 -> RecapTopSongsSlide(data = data)
         2 -> RecapReceiptSlide(data = data)
         3 -> RecapTopArtistsSlide(data = data)
@@ -596,7 +690,7 @@ private fun RecapPill(
  * yang background-nya putih.
  */
 @Composable
-private fun RecapCoverSlide() {
+private fun RecapCoverSlide(data: RecapData) {
     RecapSlideBackground(slide = 0) {
         Column(
             modifier =
@@ -621,7 +715,7 @@ private fun RecapCoverSlide() {
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(16.dp))
-            RecapPill(text = RECAP_COVER_YEAR_PILL)
+            RecapPill(text = data.range.coverPill)
             Spacer(Modifier.weight(1f))
             RecapWatermarkFooter()
         }

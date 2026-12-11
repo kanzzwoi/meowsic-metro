@@ -113,6 +113,7 @@ import com.metrolist.music.ui.utils.isScrollingUp
 import com.metrolist.music.utils.joinByBullet
 import com.metrolist.music.utils.makeTimeString
 import com.metrolist.music.utils.rememberEnumPreference
+import com.metrolist.music.viewmodels.RecapViewModel
 import com.metrolist.music.viewmodels.StatsViewModel
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
@@ -215,9 +216,12 @@ fun StatsScreen(
     val statsSubtitleHeight =
         with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() }
 
-    // Raport tahunan ala story (lihat RecapScreen): tombol Wrapped
-    // membuka Raport Meowsic 2026, bukan lagi dialog bagikan statistik.
+    // Raport ala story (lihat RecapScreen): tombol Wrapped membuka
+    // dialog pilihan rentang dulu (Semua / Tahunan / Bulanan), baru
+    // Raport rentang yang dipilih — bukan lagi dialog bagikan statistik.
     var showRecap by remember { mutableStateOf(false) }
+    var showRecapPicker by remember { mutableStateOf(false) }
+    val recapViewModel: RecapViewModel = hiltViewModel()
 
     var showTimeTransfer by rememberSaveable { mutableStateOf(false) }
     var prevOptionOrdinal by rememberSaveable { mutableStateOf<OptionStats?>(null) }
@@ -729,7 +733,7 @@ fun StatsScreen(
                         ),
             ) {
                 ExtendedFloatingActionButton(
-                    onClick = { showRecap = true },
+                    onClick = { showRecapPicker = true },
                     icon = {
                         Icon(
                             painter = painterResource(R.drawable.share),
@@ -861,6 +865,19 @@ fun StatsScreen(
 
     if (showRecap) {
         RecapScreen(onDismiss = { showRecap = false })
+    }
+
+    if (showRecapPicker) {
+        val currentRange by recapViewModel.selectedRange.collectAsStateWithLifecycle()
+        RecapRangePickerDialog(
+            currentRange = currentRange,
+            onSelect = { range ->
+                recapViewModel.selectRange(range)
+                showRecapPicker = false
+                showRecap = true
+            },
+            onDismiss = { showRecapPicker = false },
+        )
     }
 }
 
