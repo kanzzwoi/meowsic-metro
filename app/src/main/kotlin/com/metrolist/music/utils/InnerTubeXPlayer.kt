@@ -143,8 +143,8 @@ object InnerTubeXPlayer {
     /**
      * Result of a playback extraction that may have used the search fallback:
      * [playbackData] is the stream to play, [replacement] is the SongItem it
-     * actually comes from when the original id was UNAVAILABLE, or null when
-     * the original id played directly.
+     * actually comes from when the original id was UNAVAILABLE or its direct
+     * stream failed to load, or null when the original id played directly.
      */
     data class PlaybackWithFallback(
         val playbackData: PlaybackData,
@@ -154,16 +154,19 @@ object InnerTubeXPlayer {
     /**
      * Playback-only last resort for tracks whose direct extraction fails as
      * UNAVAILABLE (e.g. an old track id that YouTube no longer serves, like
-     * Bertaut Xh93FL06JwQ). Searches "$title $artist" and plays a different
-     * entry only if it passes every safeguard: same title, ALL original
-     * artists including featured ones, duration within ±10 seconds, and no
-     * cover/remix/live/sped-up-style variant wording in the title. If nothing
-     * passes, the original error is returned unchanged. The caller is expected
-     * to swap the playing queue item to the returned SongItem, so what is shown
-     * (title/artists/thumbnail/duration) is the song actually heard; the old
-     * library/playlist entry is left as-is and falls back again next time.
-     * Never retried recursively, and never used for downloads (DownloadUtil
-     * calls playerResponseForPlayback directly).
+     * Bertaut Xh93FL06JwQ), or whose direct stream fails to LOAD
+     * ([forceSearchFallback], e.g. Dunia Yang Nanti m91LMFkmpuI: the
+     * extraction returns a URL but the player cannot play it, error 2000).
+     * Searches "$title $artist" and plays a different entry only if it passes
+     * every safeguard: same title, ALL original artists including featured
+     * ones, duration within ±10 seconds, and no cover/remix/live/sped-up-style
+     * variant wording in the title. If nothing passes, the direct result is
+     * returned unchanged (the original error, or the direct stream). The caller
+     * is expected to swap the playing queue item to the returned SongItem, so
+     * what is shown (title/artists/thumbnail/duration) is the song actually
+     * heard; the old library/playlist entry is left as-is and falls back
+     * again next time. Never retried recursively, and never used for
+     * downloads (DownloadUtil calls playerResponseForPlayback directly).
      */
     suspend fun playerResponseForPlaybackWithSearchFallback(
         videoId: String,
@@ -174,6 +177,14 @@ object InnerTubeXPlayer {
         connectivityManager: ConnectivityManager,
         contentHints: ContentHints = ContentHints(),
         allowBoundedRange: Boolean = true,
+        // True when the direct stream for this id already failed to LOAD
+        // (stream-client error on the retry path): the extraction itself
+        // succeeded but the URL it returned is dead, so the search runs
+        // even though the direct call did not fail as UNAVAILABLE. Set by
+        // MusicService.handleStreamClientError. When a candidate is found
+        // it is played exactly like the UNAVAILABLE case; when none passes,
+        // the direct stream is returned unchanged.
+        forceSearchFallback: Boolean = false,
     ): Result<PlaybackWithFallback> {
         val first =
             playerResponseForPlayback(
@@ -184,18 +195,21 @@ object InnerTubeXPlayer {
                 contentHints,
                 allowBoundedRange,
             )
-        if (first.isSuccess) return first.map { PlaybackWithFallback(it, null) }
+        if (first.isSuccess && !forceSearchFallback) return first.map { PlaybackWithFallback(it, null) }
         val error = first.exceptionOrNull()
         val unavailable =
             error is StreamResolveException && error.reason == StreamResolveException.Reason.UNAVAILABLE ||
                 error is IllegalArgumentException
-        if (!unavailable) return first.map { PlaybackWithFallback(it, null) }
+        if (first.isFailure && !unavailable) return first.map { PlaybackWithFallback(it, null) }
         val cleanTitle = title?.trim().orEmpty()
         if (cleanTitle.isBlank()) return first.map { PlaybackWithFallback(it, null) }
+        // Which failure brought us here: a resolve-time UNAVAILABLE, or a
+        // load-time dead URL with a direct stream in hand.
+        val trigger = if (unavailable) "UNAVAILABLE" else "load-failed"
         searchFallbackReplacements[videoId]?.let { cached ->
             PlaybackLog.log(
                 "search-fallback",
-                "UNAVAILABLE $videoId ($cleanTitle) retrying cached replacement ${cached.id} (${cached.title})",
+                "$trigger $videoId ($cleanTitle) retrying cached replacement ${cached.id} (${cached.title})",
             )
             val cachedResult = playerResponseForPlayback(
                 cached.id,
@@ -219,20 +233,35 @@ object InnerTubeXPlayer {
                 null
             } ?: run {
                 searchFallbackMisses.add(videoId)
-                PlaybackLog.log("search-fallback", "UNAVAILABLE $videoId ($cleanTitle): no candidate passed safeguards")
+                PlaybackLog.log("search-fallback", "$trigger $videoId ($cleanTitle): no candidate passed safeguards")
                 return first.map { PlaybackWithFallback(it, null) }
             }
         searchFallbackReplacements[videoId] = replacement
-        PlaybackLog.log("search-fallback", "UNAVAILABLE $videoId ($cleanTitle) -> ${replacement.id} (${replacement.title})")
+        PlaybackLog.log("search-fallback", "$trigger $videoId ($cleanTitle) -> ${replacement.id} (${replacement.title})")
         Timber.tag(TAG).i("Search fallback for $videoId: ${replacement.id}")
-        return playerResponseForPlayback(
-            replacement.id,
-            null,
-            audioQuality,
-            connectivityManager,
-            contentHints,
-            allowBoundedRange,
-        ).map { PlaybackWithFallback(it, replacement) }
+        val replacementResult =
+            playerResponseForPlayback(
+                replacement.id,
+                null,
+                audioQuality,
+                connectivityManager,
+                contentHints,
+                allowBoundedRange,
+            )
+        if (replacementResult.isSuccess) return replacementResult.map { PlaybackWithFallback(it, replacement) }
+        // The replacement's own extraction failed. When the direct stream
+        // exists (load-failed trigger), keep it: the player fails exactly
+        // as it does today, no worse. When there is no direct stream
+        // (UNAVAILABLE trigger), the replacement's failure is the error.
+        if (first.isSuccess) {
+            searchFallbackReplacements.remove(videoId, replacement)
+            PlaybackLog.log(
+                "search-fallback",
+                "load-failed $videoId ($cleanTitle): replacement ${replacement.id} failed to extract, keeping direct stream",
+            )
+            return first.map { PlaybackWithFallback(it, null) }
+        }
+        return replacementResult.map { PlaybackWithFallback(it, replacement) }
     }
 
     /**

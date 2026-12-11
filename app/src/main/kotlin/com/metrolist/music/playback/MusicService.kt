@@ -2522,6 +2522,12 @@ class MusicService :
     // onMediaItemTransition call, so we can decide whether IT finished
     // naturally (and is therefore safe to mark as fully cached).
     private var lastTransitionedMediaId: String? = null
+    // Song ids whose direct stream already failed to LOAD (stream-client
+    // error 2000/3003/... on the retry path): the extraction returned a URL
+    // but the player could not play it. The next re-resolve forces the
+    // search fallback instead of returning the same dead URL again.
+    // Written on the main thread (onPlayerError), read on loader threads.
+    private val streamLoadFailedIds = Collections.synchronizedSet(mutableSetOf<String>())
     private var previousEpisodePosition: Long = 0L
 
     /**
@@ -2570,6 +2576,7 @@ class MusicService :
                 scope.launch(Dispatchers.IO) { markCachedIfFullyDownloaded(previousId) }
             }
         }
+        lastTransitionedMediaId?.takeIf { it != mediaItem?.mediaId }?.let(streamLoadFailedIds::remove)
         lastTransitionedMediaId = mediaItem?.mediaId
         // Search-fallback full switch for prefetched items: if this item's
         // stream was resolved through the fallback while it was still a later
@@ -3239,6 +3246,9 @@ class MusicService :
     private fun markSongAsFailed(mediaId: String) {
         recentlyFailedSongs.add(mediaId)
         currentMediaIdRetryCount.remove(mediaId)
+        // Given up on this song: drop its dead-URL mark so a later manual
+        // tap starts fresh (it will be re-marked if the stream dies again).
+        streamLoadFailedIds.remove(mediaId)
 
         failedSongsClearJob?.cancel()
         failedSongsClearJob =
@@ -3489,6 +3499,10 @@ class MusicService :
             return
         }
 
+        // The direct stream for this song failed to LOAD (not a resolve
+        // failure and not a network error): mark it so the re-resolve below
+        // runs the search fallback instead of handing back the same dead URL.
+        streamLoadFailedIds.add(mediaId)
         refreshStreamAndRetry(
             mediaId = mediaId,
             failedStreamClient = failedStreamClient,
@@ -3905,6 +3919,8 @@ class MusicService :
             if (player.getMediaItemAt(index).mediaId != oldMediaId) return@launch
             val savedRepeatMode = player.repeatMode
             player.replaceMediaItem(index, replacement.toMediaItem())
+            // The fallback worked: the old id no longer needs its dead-URL mark.
+            streamLoadFailedIds.remove(oldMediaId)
             if (player.repeatMode != savedRepeatMode) player.repeatMode = savedRepeatMode
             // The replacement needs its own song row, or the play can never be
             // counted: onPlaybackStatsReady's UPDATE ... WHERE id = ... is a
@@ -3993,6 +4009,10 @@ class MusicService :
                             isExplicit = song?.song?.explicit,
                             isUploaded = song?.song?.isUploaded,
                         ),
+                        // Only true after this song's direct stream already
+                        // failed to load: search for a replacement instead of
+                        // returning the same dead URL again.
+                        forceSearchFallback = streamLoadFailedIds.contains(mediaId),
                     )
                 }.getOrElse { throwable ->
                     when (throwable) {
