@@ -42,14 +42,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -108,6 +110,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.time.LocalDate
 import java.time.Month
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
@@ -259,57 +262,94 @@ fun RecapScreen(
 /**
  * Dialog pilihan rentang Wrapped — muncul pas tombol Wrapped di layar
  * Statistik dipencet. Pilih satu = langsung buka Raport rentang itu.
- * Tahunan = tahun kalender berjalan ala Spotify Wrapped (1 Januari
- * sampai hari ini); Bulanan = bulan berjalan; Semua = sejak awal.
+ * Pilihannya ngambil dari data yang benar-benar ada di HP ini (tahun &
+ * bulan yang punya minimal satu putaran), jadi tiap HP tampilannya
+ * menyesuaikan datanya sendiri. Tahun/bulan berjalan selalu ikut
+ * masuk daftar supaya pilihan default tetap kelihatan.
  */
 @Composable
 fun RecapRangePickerDialog(
     currentRange: RecapRange,
+    years: List<Int>,
+    months: List<YearMonth>,
     onSelect: (RecapRange) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val now = LocalDate.now()
-    val year = now.year
-    val monthName =
-        Month.of(now.monthValue)
-            .getDisplayName(TextStyle.FULL, Locale.forLanguageTag("id"))
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "Pilih Wrapped",
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.sp,
-            )
-        },
-        text = {
-            Column {
-                RecapRangeOption(
-                    title = "Semua Statistik",
-                    subtitle = "Sejak awal memakai Meowsic",
-                    selected = currentRange is RecapRange.AllTime,
-                    onClick = { onSelect(RecapRange.AllTime) },
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(modifier = Modifier.padding(24.dp)) {
+                Text(
+                    text = "Pilih Wrapped",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.sp,
                 )
-                RecapRangeOption(
-                    title = "Tahunan ($year)",
-                    subtitle = "1 Januari $year – hari ini",
-                    selected = currentRange is RecapRange.Year,
-                    onClick = { onSelect(RecapRange.Year(year)) },
-                )
-                RecapRangeOption(
-                    title = "Bulanan ($monthName $year)",
-                    subtitle = "1 $monthName $year – hari ini",
-                    selected = currentRange is RecapRange.Month,
-                    onClick = { onSelect(RecapRange.Month(year, now.monthValue)) },
-                )
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
+                    item {
+                        RecapRangeOption(
+                            title = "Semua Statistik",
+                            subtitle = "Sejak awal memakai Meowsic",
+                            selected = currentRange is RecapRange.AllTime,
+                            onClick = { onSelect(RecapRange.AllTime) },
+                        )
+                    }
+                    if (years.isNotEmpty()) {
+                        item { RecapRangeSectionHeader(text = "Tahunan") }
+                        items(years) { year ->
+                            RecapRangeOption(
+                                title = "$year",
+                                subtitle =
+                                    if (year == now.year) "1 Januari $year – hari ini"
+                                    else "1 Januari – 31 Desember $year",
+                                selected = currentRange == RecapRange.Year(year),
+                                onClick = { onSelect(RecapRange.Year(year)) },
+                            )
+                        }
+                    }
+                    if (months.isNotEmpty()) {
+                        item { RecapRangeSectionHeader(text = "Bulanan") }
+                        items(months) { ym ->
+                            val monthName =
+                                Month.of(ym.monthValue)
+                                    .getDisplayName(TextStyle.FULL, Locale.forLanguageTag("id"))
+                            RecapRangeOption(
+                                title = "$monthName ${ym.year}",
+                                subtitle =
+                                    if (ym == YearMonth.now()) "1 $monthName ${ym.year} – hari ini"
+                                    else "1 – ${ym.lengthOfMonth()} $monthName ${ym.year}",
+                                selected = currentRange == RecapRange.Month(ym.year, ym.monthValue),
+                                onClick = { onSelect(RecapRange.Month(ym.year, ym.monthValue)) },
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(text = "Batal", letterSpacing = 0.sp)
+                    }
+                }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = "Batal", letterSpacing = 0.sp)
-            }
-        },
+        }
+    }
+}
+
+@Composable
+private fun RecapRangeSectionHeader(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = RECAP_GRAY,
+        letterSpacing = 0.sp,
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
     )
 }
 

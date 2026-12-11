@@ -1542,6 +1542,27 @@ interface DatabaseDao {
     @Query("SELECT COUNT(*) FROM event")
     fun eventCount(): Flow<Int>
 
+    // Tahun yang punya minimal satu putaran (waktu lokal perangkat) —
+    // dipakai dialog Pilih Wrapped supaya pilihannya ngikutin data yang
+    // benar-benar ada di HP ini, bukan tahun kalender yang masih kosong.
+    @Query(
+        """
+        SELECT DISTINCT CAST(strftime('%Y', timestamp / 1000, 'unixepoch', 'localtime') AS INTEGER) AS year
+        FROM event ORDER BY year DESC
+        """
+    )
+    fun eventYears(): Flow<List<Int>>
+
+    // Bulan yang punya minimal satu putaran, format "YYYY-MM" (waktu
+    // lokal) — dipakai dialog Pilih Wrapped.
+    @Query(
+        """
+        SELECT DISTINCT strftime('%Y-%m', timestamp / 1000, 'unixepoch', 'localtime') AS yearMonth
+        FROM event ORDER BY yearMonth DESC
+        """
+    )
+    fun eventMonths(): Flow<List<String>>
+
     @Transaction
     @Query("DELETE FROM event")
     fun clearListenHistory()

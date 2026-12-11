@@ -869,8 +869,12 @@ fun StatsScreen(
 
     if (showRecapPicker) {
         val currentRange by recapViewModel.selectedRange.collectAsStateWithLifecycle()
+        val years by recapViewModel.availableYears.collectAsStateWithLifecycle()
+        val months by recapViewModel.availableMonths.collectAsStateWithLifecycle()
         RecapRangePickerDialog(
             currentRange = currentRange,
+            years = years,
+            months = months,
             onSelect = { range ->
                 recapViewModel.selectRange(range)
                 showRecapPicker = false

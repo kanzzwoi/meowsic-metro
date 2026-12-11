@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.util.Locale
 import javax.inject.Inject
 
@@ -169,6 +170,22 @@ constructor(
     fun selectRange(range: RecapRange) {
         _selectedRange.value = range
     }
+
+    // Tahun & bulan yang benar-benar punya putaran di HP ini (dari tabel
+    // Event) — dipakai dialog Pilih Wrapped supaya pilihannya menyesuaikan
+    // data masing-masing HP. Tahun/bulan berjalan selalu ikut masuk daftar
+    // supaya pilihan default tetap kelihatan meski belum ada putaran.
+    val availableYears: StateFlow<List<Int>> =
+        database.eventYears()
+            .map { years -> (years + LocalDate.now().year).distinct().sortedDescending() }
+            .stateIn(viewModelScope, SharingStarted.Lazily, listOf(LocalDate.now().year))
+    val availableMonths: StateFlow<List<YearMonth>> =
+        database.eventMonths()
+            .map { months ->
+                val parsed = months.mapNotNull { runCatching { YearMonth.parse(it) }.getOrNull() }
+                (parsed + YearMonth.now()).distinct().sortedDescending()
+            }
+            .stateIn(viewModelScope, SharingStarted.Lazily, listOf(YearMonth.now()))
 
     // Agregasi Raport dari tabel Event (lewat query statistik yang
     // sama dengan layar Statistik): semua lagu yang diputar di rentang
