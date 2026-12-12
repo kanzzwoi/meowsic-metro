@@ -606,10 +606,15 @@ fun ExperimentalLyrics(
             0f
         }
     }
-    // Di mana baris setinggi [size] harus duduk supaya tengah isinya
-    // tepat di tengah viewport.
+    // Di mana baris setinggi [size] harus duduk, dalam koordinat offset
+    // daftarnya sendiri, supaya tengah isinya tepat di tengah viewport.
+    // Tengahnya dihitung dari viewportStartOffset/viewportEndOffset
+    // persis kayak BitChord — koordinat offset item itu bergeser oleh
+    // content padding, jadi viewportHeight / 2 saja meleset sejauh
+    // padding atasnya dan baris aktifnya nempel di bawah, bukan tengah.
     val focusOffset: (Int) -> Int = { size ->
-        viewportHeight / 2 - ((size + focusGapPx) / 2).toInt()
+        val info = listState.layoutInfo
+        (info.viewportStartOffset + info.viewportEndOffset) / 2 - ((size + focusGapPx) / 2).toInt()
     }
 
     val selectionActiveNow by rememberUpdatedState(isSelectionModeActive)
@@ -633,7 +638,12 @@ fun ExperimentalLyrics(
         if (mergedLyricsList.isEmpty() || focusListIndex !in mergedLyricsList.indices) {
             return@LaunchedEffect
         }
-        snapshotFlow { listState.layoutInfo.viewportSize.height }.first { it > 0 }
+        // Padding atas setengah viewport baru ada seframe setelah
+        // viewport-nya ada; menempatkan baris sebelum itu bikin dia
+        // meleset sejauh padding itu dari tengah.
+        snapshotFlow { listState.layoutInfo }.first {
+            it.viewportSize.height > 0 && it.beforeContentPadding > 0
+        }
         if (!placed) {
             listState.scrollToItem(focusListIndex, scrollOffset = -focusOffset(0))
             // Tinggi baris baru ketahuan setelah ter-layout, dan
@@ -721,7 +731,12 @@ fun ExperimentalLyrics(
             // ~80% panel — baris aktif + terjemahannya ikut pudar.
             val fadeTop = minOf(LYRICS_FADE_TOP_DP, maxHeight / 4)
             val fadeBottom = minOf(LYRICS_FADE_BOTTOM_DP, maxHeight / 4)
-            val halfViewport = with(density) { (viewportHeight / 2).toDp() }
+            // Dari maxHeight wadahnya, bukan dari viewportHeight terukur:
+            // padding atas ini harus sudah benar sejak frame pertama.
+            // Kalau dia berubah dari 0 ke setengah viewport setelah
+            // daftar ter-layout, semua baris bergeser turun setengah
+            // viewport dan jangkarnya jadi nempel di bawah, bukan tengah.
+            val halfViewport = maxHeight / 2
             val lyricsOffsetVal = (currentSong?.song?.lyricsOffset ?: 0).toLong()
             val currentEffectivePosition = currentPositionState + lyricsOffsetVal
             LazyColumn(
