@@ -179,11 +179,13 @@ constructor(
         database.eventYears()
             .map { years -> (years + LocalDate.now().year).distinct().sortedDescending() }
             .stateIn(viewModelScope, SharingStarted.Lazily, listOf(LocalDate.now().year))
+    // Bulanan cuma 2 bulan terakhir (jendela bergeser): Nov+Des,
+    // lalu Des+Jan, Jan+Feb, dst. Bulan lama hilang dari pilihan.
     val availableMonths: StateFlow<List<YearMonth>> =
         database.eventMonths()
             .map { months ->
                 val parsed = months.mapNotNull { runCatching { YearMonth.parse(it) }.getOrNull() }
-                (parsed + YearMonth.now()).distinct().sortedDescending()
+                (parsed + YearMonth.now()).distinct().sortedDescending().take(2)
             }
             .stateIn(viewModelScope, SharingStarted.Lazily, listOf(YearMonth.now()))
 
