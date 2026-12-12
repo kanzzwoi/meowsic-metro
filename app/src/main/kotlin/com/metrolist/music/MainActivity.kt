@@ -142,6 +142,8 @@ import com.metrolist.music.constants.AppLanguageKey
 import com.metrolist.music.constants.CheckForUpdatesKey
 import com.metrolist.music.constants.CustomWallpaperFileKey
 import com.metrolist.music.constants.CustomWallpaperFileName
+import com.metrolist.music.constants.WallpaperBlurKey
+import com.metrolist.music.constants.WallpaperDimKey
 import com.metrolist.music.constants.WallpaperStyleKey
 import com.metrolist.music.constants.DarkModeKey
 import com.metrolist.music.constants.DefaultOpenTabKey
@@ -833,6 +835,9 @@ class MainActivity : FragmentActivity() {
             } else {
                 null
             }
+        // Kegelapan & buram wallpaper dari slider di Tema (0-100, 0 = normal).
+        val wallpaperDim by rememberPreference(WallpaperDimKey, defaultValue = 0)
+        val wallpaperBlur by rememberPreference(WallpaperBlurKey, defaultValue = 0)
 
         MetrolistTheme(
             darkTheme = useDarkTheme,
@@ -897,6 +902,8 @@ class MainActivity : FragmentActivity() {
                         seedColor = themeColor,
                         wallpaperRes = wallpaperRes,
                         customWallpaperFile = customWallpaperFile,
+                        dim = wallpaperDim,
+                        blur = wallpaperBlur,
                     )
                 }
 

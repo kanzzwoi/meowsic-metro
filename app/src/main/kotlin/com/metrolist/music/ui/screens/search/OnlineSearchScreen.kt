@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.runtime.remember
-import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,7 +52,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -79,8 +77,11 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.metrolist.music.constants.CustomWallpaperFileKey
 import com.metrolist.music.constants.CustomWallpaperFileName
+import com.metrolist.music.constants.WallpaperBlurKey
+import com.metrolist.music.constants.WallpaperDimKey
 import com.metrolist.music.constants.WallpaperStyleKey
 import com.metrolist.music.constants.SuggestionItemHeight
+import com.metrolist.music.ui.theme.WallpaperImage
 import com.metrolist.music.extensions.toMediaItem
 import com.metrolist.music.models.toMediaMetadata
 import com.metrolist.music.playback.queues.ListQueue
@@ -163,34 +164,16 @@ fun OnlineSearchScreen(
             } else {
                 null
             }
-        // Blur hanya jalan di Android 12+; di bawah itu blur diabaikan sistem,
-        // jadi scrim-nya dibuat lebih pekat sebagai gantinya.
-        val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        if (customWallpaperFile != null) {
-            AsyncImage(
-                model =
-                    ImageRequest.Builder(context)
-                        .data(customWallpaperFile)
-                        .memoryCacheKey("custom-wallpaper-${customWallpaperFile.lastModified()}")
-                        .build(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .blur(if (supportsBlur) 28.dp else 0.dp),
-            )
-        } else if (wallpaperRes != null) {
-            Image(
-                painter = painterResource(wallpaperRes),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .blur(if (supportsBlur) 28.dp else 0.dp),
-            )
-        }
+        // Buramnya dari bitmap kecil (jalan di semua Android), minimal
+        // sepekat buram bawaan layar cari; slider Buram user bisa nambah.
+        val wallpaperDim by rememberPreference(WallpaperDimKey, defaultValue = 0)
+        val wallpaperBlur by rememberPreference(WallpaperBlurKey, defaultValue = 0)
+        WallpaperImage(
+            wallpaperRes = wallpaperRes,
+            customWallpaperFile = customWallpaperFile,
+            blur = maxOf(60, wallpaperBlur),
+            modifier = Modifier.fillMaxSize(),
+        )
         Box(
             modifier =
                 Modifier
@@ -198,10 +181,11 @@ fun OnlineSearchScreen(
                     .background(
                         Color.Black.copy(
                             alpha =
-                                when {
-                                    wallpaperRes == null -> 1f
-                                    supportsBlur -> 0.55f
-                                    else -> 0.82f
+                                if (wallpaperRes == null) {
+                                    1f
+                                } else {
+                                    // Scrim bawaan 0.55 digabung kegelapan pilihan user.
+                                    1f - (1f - 0.55f) * (1f - wallpaperDim.coerceIn(0, 100) / 100f)
                                 },
                         ),
                     ),

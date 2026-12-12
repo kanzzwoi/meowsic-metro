@@ -52,6 +52,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -64,6 +65,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -93,6 +95,8 @@ import com.metrolist.music.constants.DarkModeKey
 import com.metrolist.music.constants.DynamicThemeKey
 import com.metrolist.music.constants.PureBlackKey
 import com.metrolist.music.constants.LiquidBackgroundKey
+import com.metrolist.music.constants.WallpaperBlurKey
+import com.metrolist.music.constants.WallpaperDimKey
 import com.metrolist.music.constants.WallpaperStyleKey
 import com.metrolist.music.constants.PureBlackMiniPlayerKey
 import com.metrolist.music.constants.SelectedThemeColorKey
@@ -102,6 +106,7 @@ import com.metrolist.music.utils.rememberEnumPreference
 import com.metrolist.music.utils.rememberPreference
 import com.yalantis.ucrop.UCrop
 import java.io.File
+import kotlin.math.roundToInt
 
 data class ThemePalette(
     val nameRes: Int,
@@ -591,6 +596,22 @@ fun ThemeControls(
                         }
                     }
                 }
+                // Slider kegelapan & buram wallpaper (0-100, 0 = normal).
+                // Wallpaper di belakang kartu langsung berubah pas digeser.
+                val (wallpaperDim, onWallpaperDimChange) =
+                    rememberPreference(WallpaperDimKey, defaultValue = 0)
+                val (wallpaperBlur, onWallpaperBlurChange) =
+                    rememberPreference(WallpaperBlurKey, defaultValue = 0)
+                WallpaperSliderRow(
+                    label = stringResource(R.string.wallpaper_dim),
+                    value = wallpaperDim,
+                    onValueChange = onWallpaperDimChange,
+                )
+                WallpaperSliderRow(
+                    label = stringResource(R.string.wallpaper_blur),
+                    value = wallpaperBlur,
+                    onValueChange = onWallpaperBlurChange,
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -624,6 +645,40 @@ fun ThemeControls(
                 }
             }
         }
+    }
+}
+
+/** Baris slider 0-100 buat kegelapan/buram wallpaper: label + angka + slider. */
+@Composable
+private fun WallpaperSliderRow(
+    label: String,
+    value: Int,
+    onValueChange: (Int) -> Unit,
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "$value",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onValueChange(it.roundToInt()) },
+            valueRange = 0f..100f,
+            steps = 99,
+        )
     }
 }
 

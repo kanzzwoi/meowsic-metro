@@ -474,6 +474,8 @@
     <string name="wallpaper">Wallpaper</string>
     <string name="wallpaper_custom">Kustom</string>
     <string name="wallpaper_crop_title">Sesuaikan wallpaper</string>
+    <string name="wallpaper_dim">Kegelapan</string>
+    <string name="wallpaper_blur">Buram</string>
     <string name="support_with_saweria">Support dgn Saweria</string>
     <string name="liquid_background_desc">Wallpaper gradien bergerak pelan di belakang aplikasi</string>
     <string name="palette_blue">Biru</string>
