@@ -185,7 +185,10 @@ constructor(
         database.eventMonths()
             .map { months ->
                 val parsed = months.mapNotNull { runCatching { YearMonth.parse(it) }.getOrNull() }
-                (parsed + YearMonth.now()).distinct().sortedDescending().take(2)
+                // Jendela kalender, bukan 2 bulan berdata terakhir: kalau
+                // sebulan dilewati, bulan lama tetap hilang sesuai jadwal.
+                val window = setOf(YearMonth.now(), YearMonth.now().minusMonths(1))
+                (parsed.filter { it in window } + YearMonth.now()).distinct().sortedDescending()
             }
             .stateIn(viewModelScope, SharingStarted.Lazily, listOf(YearMonth.now()))
 
