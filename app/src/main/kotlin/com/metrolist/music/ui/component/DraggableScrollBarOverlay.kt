@@ -7,6 +7,7 @@ package com.metrolist.music.ui.component
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,6 +37,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
@@ -44,7 +46,7 @@ import kotlin.math.max
 fun DraggableScrollbar(
     scrollState: LazyListState,
     modifier: Modifier = Modifier,
-    thumbColor: Color = LocalContentColor.current.copy(alpha = 0.8f),
+    thumbColor: Color = LocalContentColor.current.copy(alpha = 0.45f),
     thumbColorActive: Color = MaterialTheme.colorScheme.secondary,
     thumbHeight: Dp = 72.dp,
     thumbWidth: Dp = 8.dp,
@@ -62,9 +64,19 @@ fun DraggableScrollbar(
     var smoothedThumbY by remember { mutableFloatStateOf(0f) }
     var lastThumbPosition by remember { mutableFloatStateOf(0f) }
     val animatedThumbY = remember { Animatable(0f) }
+    val thumbAlpha = remember { Animatable(0f) }
 
     val isUserScrolling by remember(scrollState) {
         derivedStateOf { scrollState.isScrollInProgress }
+    }
+
+    LaunchedEffect(isDragging, isUserScrolling) {
+        if (isDragging || isUserScrolling) {
+            thumbAlpha.animateTo(1f, animationSpec = tween(durationMillis = 150))
+        } else {
+            delay(1200)
+            thumbAlpha.animateTo(0f, animationSpec = tween(durationMillis = 400))
+        }
     }
 
     val isScrollable by remember {
@@ -233,7 +245,8 @@ fun DraggableScrollbar(
                 .fillMaxHeight()
                 .align(Alignment.CenterEnd)
         ) {
-            val color = if (isDragging) thumbColorActive else thumbColor
+            val baseColor = if (isDragging) thumbColorActive else thumbColor
+            val color = baseColor.copy(alpha = baseColor.alpha * thumbAlpha.value)
             val cornerRadiusPx = thumbCornerRadius.toPx()
 
             drawRoundRect(
