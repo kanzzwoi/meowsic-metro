@@ -224,7 +224,14 @@ internal fun LyricsLine(
                     }
                 } else inactiveAlpha
                 
-                val animatedAlpha by animateFloatAsState(targetAlpha, tween(250), label = "lyricsLineAlpha")
+                // Kurva dan durasi yang sama dengan gerakan daftarnya (ala
+                // BitChord), jadi redupnya baris dan naiknya daftar terbaca
+                // sebagai satu gerakan, bukan dua yang kebetulan bareng.
+                val animatedAlpha by animateFloatAsState(
+                    targetAlpha,
+                    tween(400, easing = LyricsMotionEasing),
+                    label = "lyricsLineAlpha",
+                )
                 val lineColor = expressiveAccent.copy(alpha = if (item.isBackground) focusedAlpha else animatedAlpha)
                 
                 val romanizedTextState by item.romanizedTextFlow.collectAsStateWithLifecycle()
