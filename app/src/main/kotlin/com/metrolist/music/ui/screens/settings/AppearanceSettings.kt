@@ -76,7 +76,9 @@ import com.metrolist.music.constants.ListenTogetherInTopBarKey
 import com.metrolist.music.constants.LyricsAnimationStyle
 import com.metrolist.music.constants.LyricsAnimationStyleKey
 import com.metrolist.music.constants.LyricsClickKey
+import com.metrolist.music.constants.LyricsBlurKey
 import com.metrolist.music.constants.LyricsGlowEffectKey
+import com.metrolist.music.constants.LyricsThumbnailTopKey
 import com.metrolist.music.constants.LyricsLineSpacingKey
 import com.metrolist.music.constants.LyricsScrollKey
 import com.metrolist.music.constants.LyricsTextPositionKey
@@ -249,6 +251,8 @@ fun AppearanceSettings(
     val (experimentalLyrics, onExperimentalLyricsChange) = rememberPreference(ExperimentalLyricsKey, defaultValue = true)
 
     val (lyricsGlowEffect, onLyricsGlowEffectChange) = rememberPreference(LyricsGlowEffectKey, defaultValue = false)
+    val (lyricsThumbnailTop, onLyricsThumbnailTopChange) = rememberPreference(LyricsThumbnailTopKey, defaultValue = false)
+    val (lyricsBlur, onLyricsBlurChange) = rememberPreference(LyricsBlurKey, defaultValue = false)
     val (lyricsAnimationStyle, onLyricsAnimationStyleChange) =
         rememberEnumPreference(
             LyricsAnimationStyleKey,
@@ -1513,6 +1517,59 @@ fun AppearanceSettings(
                                     onExperimentalLyricsChange(false)
                                 }
                             },
+                        ),
+                    )
+
+                    add(
+                        Material3SettingsItem(
+                            anchorId = "lyrics_thumbnail_top",
+                            isHighlighted = (highlightItemId == "lyrics_thumbnail_top"),
+                            icon = painterResource(R.drawable.lyrics),
+                            title = { Text(stringResource(R.string.lyrics_thumbnail_top)) },
+                            description = { Text(stringResource(R.string.lyrics_thumbnail_top_desc)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = lyricsThumbnailTop,
+                                    onCheckedChange = onLyricsThumbnailTopChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painter =
+                                                painterResource(
+                                                    id = if (lyricsThumbnailTop) R.drawable.check else R.drawable.close,
+                                                ),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onLyricsThumbnailTopChange(!lyricsThumbnailTop) },
+                        ),
+                    )
+                    add(
+                        Material3SettingsItem(
+                            anchorId = "lyrics_blur",
+                            isHighlighted = (highlightItemId == "lyrics_blur"),
+                            icon = painterResource(R.drawable.lyrics),
+                            title = { Text(stringResource(R.string.lyrics_blur)) },
+                            description = { Text(stringResource(R.string.lyrics_blur_desc)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = lyricsBlur,
+                                    onCheckedChange = onLyricsBlurChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painter =
+                                                painterResource(
+                                                    id = if (lyricsBlur) R.drawable.check else R.drawable.close,
+                                                ),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onLyricsBlurChange(!lyricsBlur) },
                         ),
                     )
 

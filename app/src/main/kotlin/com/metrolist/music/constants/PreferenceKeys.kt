@@ -527,6 +527,8 @@ CRITICAL RULES:
 5. The "lines" array must contain EXACTLY {lineCount} items
 6. If uncertain, provide best approximation but maintain line count"""
 val LyricsGlowEffectKey = booleanPreferencesKey("lyricsGlowEffect")
+val LyricsThumbnailTopKey = booleanPreferencesKey("lyricsThumbnailTop")
+val LyricsBlurKey = booleanPreferencesKey("lyricsBlur")
 
 val LyricsRomanizeList = stringPreferencesKey("lyricsRomanizeList")
 val LyricsAnimationStyleKey = stringPreferencesKey("lyricsAnimationStyle")

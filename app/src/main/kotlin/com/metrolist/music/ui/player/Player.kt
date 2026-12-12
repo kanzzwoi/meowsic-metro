@@ -159,6 +159,7 @@ import com.metrolist.music.constants.DarkModeKey
 import com.metrolist.music.constants.HidePlayerThumbnailKey
 import com.metrolist.music.constants.HideStatusBarOnFullscreenKey
 import com.metrolist.music.constants.KeepScreenOn
+import com.metrolist.music.constants.LyricsThumbnailTopKey
 import com.metrolist.music.constants.PlayerBackgroundStyle
 import com.metrolist.music.constants.PlayerBackgroundStyleKey
 import com.metrolist.music.constants.PlayerThumbnailStyle
@@ -246,6 +247,7 @@ fun BottomSheetPlayer(
     val (hidePlayerThumbnail, onHidePlayerThumbnailChange) = rememberPreference(HidePlayerThumbnailKey, false)
     val (hideStatusBarOnFullscreen) = rememberPreference(HideStatusBarOnFullscreenKey, false)
     val cropAlbumArt by rememberPreference(CropAlbumArtKey, false)
+    val lyricsThumbnailTop by rememberPreference(LyricsThumbnailTopKey, false)
 
     var showInlineLyrics by rememberSaveable {
         mutableStateOf(false)
@@ -1188,13 +1190,9 @@ fun BottomSheetPlayer(
             )
         },
     ) {
-        val controlsContent: @Composable ColumnScope.(MediaMetadata) -> Unit = { mediaMetadata ->
-            val playPauseRoundness by animateDpAsState(
-                targetValue = if (isPlaying) 24.dp else 36.dp,
-                animationSpec = tween(durationMillis = 90, easing = LinearEasing),
-                label = "playPauseRoundness",
-            )
-
+        // Baris thumbnail + judul + tombol kanan. Dipakai di bawah
+        // (bawaan) atau di atas lirik (mode thumbnail di atas).
+        val titleRowContent: @Composable (MediaMetadata) -> Unit = { mediaMetadata ->
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -1566,6 +1564,18 @@ fun BottomSheetPlayer(
                         }
                     }
                 }
+            }
+        }
+
+        val controlsContent: @Composable ColumnScope.(MediaMetadata, Boolean) -> Unit = { mediaMetadata, showTitleRow ->
+            val playPauseRoundness by animateDpAsState(
+                targetValue = if (isPlaying) 24.dp else 36.dp,
+                animationSpec = tween(durationMillis = 90, easing = LinearEasing),
+                label = "playPauseRoundness",
+            )
+
+            if (showTitleRow) {
+                titleRowContent(mediaMetadata)
             }
 
             Spacer(Modifier.height(12.dp))
@@ -2111,7 +2121,7 @@ fun BottomSheetPlayer(
                                     Spacer(Modifier.weight(1f))
 
                                     mediaMetadata?.let {
-                                        controlsContent(it)
+                                        controlsContent(it, true)
                                     }
 
                                     Spacer(Modifier.weight(1f))
@@ -2127,6 +2137,9 @@ fun BottomSheetPlayer(
                     targetValue = if (isFullScreen) 0.dp else queueSheetState.collapsedBound,
                     label = "bottomPadding",
                 )
+                // Mode thumbnail di atas: baris judul pindah ke atas
+                // lirik, kontrol bawah tanpa baris judul.
+                val thumbnailTopMode = showInlineLyrics && lyricsThumbnailTop
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier =
@@ -2134,6 +2147,12 @@ fun BottomSheetPlayer(
                             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
                             .padding(bottom = bottomPadding),
                 ) {
+                    if (thumbnailTopMode) {
+                        Spacer(Modifier.height(16.dp))
+                        mediaMetadata?.let {
+                            titleRowContent(it)
+                        }
+                    }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.weight(1f),
@@ -2185,7 +2204,7 @@ fun BottomSheetPlayer(
                     }
 
                     mediaMetadata?.let {
-                        controlsContent(it)
+                        controlsContent(it, !thumbnailTopMode)
                     }
 
                     Spacer(Modifier.height(12.dp))

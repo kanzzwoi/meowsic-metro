@@ -14,6 +14,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -56,7 +57,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -85,6 +88,8 @@ import com.metrolist.music.constants.AiSystemPromptKey
 import com.metrolist.music.constants.DeeplApiKey
 import com.metrolist.music.constants.DeeplFormalityKey
 import com.metrolist.music.constants.LyricsClickKey
+import com.metrolist.music.constants.LyricsBlurKey
+import com.metrolist.music.constants.LyricsThumbnailTopKey
 import com.metrolist.music.constants.LyricsRomanizeAsMainKey
 import com.metrolist.music.constants.LyricsRomanizeCyrillicByLineKey
 import com.metrolist.music.constants.LyricsRomanizeList
@@ -137,6 +142,9 @@ private const val LYRICS_PREVIEW_TIME = 8000L
 // scroll dan redup baris, dan baris di belakang jangkar menyusul dengan
 // jeda kecil (stagger) yang dihitung dari satu jam bersama, bukan animasi
 // per baris. Tampilan barisnya sendiri tidak diubah.
+// Blur per jarak dari baris aktif, nilai BitChord persis.
+private val LYRICS_BLUR_FALLOFF_DP = floatArrayOf(0f, 1f, 1f, 1.7f, 2.4f)
+
 internal val LyricsMotionEasing = CubicBezierEasing(0.41f, 0f, 0.12f, 0.99f)
 private const val LYRICS_SCROLL_LEAD_MIN_MS = 350L
 private const val LYRICS_SCROLL_LEAD_MAX_MS = 500L
@@ -207,6 +215,8 @@ fun ExperimentalLyrics(
     val romanizeCyrillicByLine by rememberPreference(LyricsRomanizeCyrillicByLineKey, false)
     val respectAgentPositioning by rememberPreference(RespectAgentPositioningKey, false)
     val showIntervalIndicator by rememberPreference(ShowIntervalIndicatorKey, true)
+    val lyricsThumbnailTop by rememberPreference(LyricsThumbnailTopKey, false)
+    val lyricsBlur by rememberPreference(LyricsBlurKey, false)
     
     // AI Translation Preferences
     val openRouterApiKey by rememberPreference(OpenRouterApiKey, "")
@@ -614,7 +624,15 @@ fun ExperimentalLyrics(
     // padding atasnya dan baris aktifnya nempel di bawah, bukan tengah.
     val focusOffset: (Int) -> Int = { size ->
         val info = listState.layoutInfo
-        (info.viewportStartOffset + info.viewportEndOffset) / 2 - ((size + focusGapPx) / 2).toInt()
+        val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+        if (lyricsThumbnailTop) {
+            // Mode thumbnail di atas ala BitChord: atas baris aktif
+            // nempel 16dp di bawah header, baris sebelumnya kepotong
+            // di atasnya. Ukuran baris saling menghapus di rumus ini.
+            center - viewportHeight / 2 + with(density) { 16.dp.roundToPx() }
+        } else {
+            center - ((size + focusGapPx) / 2).toInt()
+        }
     }
 
     val selectionActiveNow by rememberUpdatedState(isSelectionModeActive)
@@ -761,7 +779,10 @@ fun ExperimentalLyrics(
                     }),
                 // Setengah viewport di atas baris pertama dan di bawah
                 // baris terakhir, supaya keduanya juga bisa ditengahkan.
-                contentPadding = PaddingValues(top = halfViewport, bottom = halfViewport),
+                contentPadding = PaddingValues(
+                    top = if (lyricsThumbnailTop) 16.dp else halfViewport,
+                    bottom = if (lyricsThumbnailTop) maxHeight * 0.86f else halfViewport,
+                ),
             ) {
                 itemsIndexed(
                     mergedLyricsList,
@@ -781,6 +802,28 @@ fun ExperimentalLyrics(
                     val behind = if (run.delta >= 0f) listIndex - focusListIndex else focusListIndex - listIndex
                     val staggerDelay = behind.coerceIn(0, LYRICS_STAGGER_STEPS) *
                         LYRICS_STAGGER_FRACTION * run.durationMs
+                    // Blur baris tidak aktif ala BitChord: makin jauh dari
+                    // baris aktif makin blur. Modifier.blur cuma jalan di
+                    // Android 12+, di bawahnya no-op dan redup alpha yang
+                    // bawa hierarkinya. Scroll manual / mode pilih /
+                    // belum ada baris aktif: blur hilang biar kebaca.
+                    val blurLineIndex = when (listItem) {
+                        is LyricsListItem.Line -> listItem.index
+                        is LyricsListItem.Indicator -> listItem.afterLineIndex
+                    }
+                    val blurDistance = kotlin.math.abs(blurLineIndex - deferredCurrentLineIndex)
+                    val blurRadius by animateDpAsState(
+                        targetValue = if (
+                            !lyricsBlur || !isAutoScrollEnabled || isSelectionModeActive ||
+                            deferredCurrentLineIndex < 0 || blurDistance == 0
+                        ) {
+                            0.dp
+                        } else {
+                            LYRICS_BLUR_FALLOFF_DP[blurDistance.coerceAtMost(LYRICS_BLUR_FALLOFF_DP.lastIndex)].dp
+                        },
+                        animationSpec = tween(LYRICS_SETTLE_MS, easing = LyricsMotionEasing),
+                        label = "lyricsBlur",
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -805,6 +848,7 @@ fun ExperimentalLyrics(
                                     )
                                 }
                             }
+                            .blur(blurRadius, BlurredEdgeTreatment.Unbounded)
                     ) {
                         when (listItem) {
                             is LyricsListItem.Indicator -> {

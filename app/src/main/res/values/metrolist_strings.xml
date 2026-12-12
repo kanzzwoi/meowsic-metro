@@ -130,6 +130,10 @@
     <string name="respect_agent_positioning_desc">Align lyrics based on the agent role (e.g. background vocals)</string>
     <string name="lyrics_glow_effect">Enable glowing lyrics effect</string>
     <string name="lyrics_glow_effect_desc">Adds a glowing animation and bounce effect to the active lyric line</string>
+    <string name="lyrics_thumbnail_top">Thumbnail on top</string>
+    <string name="lyrics_thumbnail_top_desc">Show the thumbnail and title above the lyrics, with the active line near the top</string>
+    <string name="lyrics_blur">Blur inactive lines</string>
+    <string name="lyrics_blur_desc">Blur lyric lines away from the active line (Android 12 and above)</string>
     <string name="lyrics_animation_style">Lyrics animation style</string>
     <string name="lyrics_animation_none">None</string>
     <string name="lyrics_animation_fade">Fade</string>

@@ -336,6 +336,10 @@
     <string name="refetch_desc">Segarkan metadata dari YouTube Music</string>
     <string name="lyrics_glow_effect">Aktifkan efek cahaya lirik</string>
     <string name="lyrics_glow_effect_desc">Menambahkan animasi bercahaya dan efek pantulan pada baris lirik yang aktif</string>
+    <string name="lyrics_thumbnail_top">Thumbnail di atas</string>
+    <string name="lyrics_thumbnail_top_desc">Thumbnail dan judul tampil di atas lirik, baris aktif di area atas</string>
+    <string name="lyrics_blur">Blur baris tidak aktif</string>
+    <string name="lyrics_blur_desc">Baris lirik yang jauh dari baris aktif dibikin blur (Android 12 ke atas)</string>
     <string name="shuffle_playlist_first">Acak playlist atau album terlebih dahulu</string>
     <string name="shuffle_playlist_first_desc">Saat mengacak, putar semua lagu dari playlist atau album saat ini sebelum beralih ke konten serupa</string>
     <string name="wavy">Bergelombang</string>
