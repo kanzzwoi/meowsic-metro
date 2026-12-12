@@ -24,6 +24,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +51,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -288,12 +288,23 @@ fun RecapRangePickerDialog(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.sp,
                 )
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Rentang waktu buat Raport lo",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    letterSpacing = 0.sp,
+                )
+                Spacer(Modifier.height(16.dp))
+                LazyColumn(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     item {
                         RecapRangeOption(
                             title = "Semua Statistik",
                             subtitle = "Sejak awal memakai Meowsic",
+                            iconRes = R.drawable.recap_clock,
                             selected = currentRange is RecapRange.AllTime,
                             onClick = { onSelect(RecapRange.AllTime) },
                         )
@@ -306,6 +317,7 @@ fun RecapRangePickerDialog(
                                 subtitle =
                                     if (year == now.year) "1 Januari $year – hari ini"
                                     else "1 Januari – 31 Desember $year",
+                                iconRes = R.drawable.recap_calendar,
                                 selected = currentRange == RecapRange.Year(year),
                                 onClick = { onSelect(RecapRange.Year(year)) },
                             )
@@ -322,6 +334,7 @@ fun RecapRangePickerDialog(
                                 subtitle =
                                     if (ym == YearMonth.now()) "1 $monthName ${ym.year} – hari ini"
                                     else "1 – ${ym.lengthOfMonth()} $monthName ${ym.year}",
+                                iconRes = R.drawable.ic_toolbar_moon,
                                 selected = currentRange == RecapRange.Month(ym.year, ym.monthValue),
                                 onClick = { onSelect(RecapRange.Month(ym.year, ym.monthValue)) },
                             )
@@ -333,7 +346,12 @@ fun RecapRangePickerDialog(
                     horizontalArrangement = Arrangement.End,
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text(text = "Batal", letterSpacing = 0.sp)
+                        Text(
+                            text = "Batal",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.sp,
+                        )
                     }
                 }
             }
@@ -344,12 +362,12 @@ fun RecapRangePickerDialog(
 @Composable
 private fun RecapRangeSectionHeader(text: String) {
     Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.Bold,
-        color = RECAP_GRAY,
-        letterSpacing = 0.sp,
-        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        letterSpacing = 2.sp,
+        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
     )
 }
 
@@ -357,30 +375,92 @@ private fun RecapRangeSectionHeader(text: String) {
 private fun RecapRangeOption(
     title: String,
     subtitle: String,
+    iconRes: Int,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    // Putih polos, tanpa gradasi: aksennya onSurface (putih di mode
+    // gelap, hitam di mode terang) supaya tetap kelihatan di dua tema.
+    val accent = MaterialTheme.colorScheme.onSurface
+    val shape = RoundedCornerShape(20.dp)
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(
+                    width = if (selected) 2.dp else 1.dp,
+                    color =
+                        if (selected) accent
+                        else MaterialTheme.colorScheme.outlineVariant,
+                    shape = shape,
+                )
                 .clickable(onClick = onClick)
-                .padding(vertical = 12.dp),
+                .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Spacer(Modifier.width(8.dp))
-        Column {
+        Box(
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(accent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = RECAP_GRAY,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 letterSpacing = 0.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        if (selected) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.check),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        } else {
+            Box(
+                modifier =
+                    Modifier
+                        .size(28.dp)
+                        .border(
+                            width = 2.dp,
+                            color = MaterialTheme.colorScheme.outline,
+                            shape = CircleShape,
+                        ),
             )
         }
     }
