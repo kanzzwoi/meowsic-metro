@@ -384,7 +384,11 @@ fun ExperimentalLyrics(
     var currentLeadMs by remember { mutableLongStateOf(LYRICS_SCROLL_LEAD_MIN_MS) }
     var previousScrollActiveIndices by remember { mutableStateOf(emptySet<Int>()) }
 
-    var currentPositionState by remember { mutableLongStateOf(0L) }
+    // State object, bukan delegate: posisi berubah tiap frame dan
+    // membacanya di komposisi bikin seluruh daftar recompose tiap
+    // frame. Yang butuh posisi membaca .longValue di derivedState
+    // atau di baris aktif saja, ala LyricClock BitChord.
+    val currentPositionState = remember { mutableLongStateOf(0L) }
     var deferredCurrentLineIndex by remember(lines) { mutableIntStateOf(liveLineAtOpen.coerceAtLeast(0)) }
     var lastPreviewTime by rememberSaveable { mutableLongStateOf(0L) }
     var isSeeking by remember { mutableStateOf(false) }
@@ -440,7 +444,7 @@ fun ExperimentalLyrics(
                 lastPlayerPos + (if (playerConnection.player.isPlaying) elapsed else 0)
             }
             
-            currentPositionState = position
+            currentPositionState.longValue = position
             smoothPositionForSync = position
             
             val lyricsOffset = currentSong?.song?.lyricsOffset ?: 0
@@ -713,7 +717,7 @@ fun ExperimentalLyrics(
                 target =
                     findActiveLineIndices(
                         lines,
-                        currentPositionState + (currentSong?.song?.lyricsOffset ?: 0),
+                        currentPositionState.longValue + (currentSong?.song?.lyricsOffset ?: 0),
                     ).maxOrNull() ?: -1
             }
             if (target != -1) {
@@ -758,7 +762,7 @@ fun ExperimentalLyrics(
             // viewport dan jangkarnya jadi nempel di bawah, bukan tengah.
             val halfViewport = maxHeight / 2
             val lyricsOffsetVal = (currentSong?.song?.lyricsOffset ?: 0).toLong()
-            val currentEffectivePosition = currentPositionState + lyricsOffsetVal
+            val lyricsOffsetForItems = lyricsOffsetVal
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -854,11 +858,20 @@ fun ExperimentalLyrics(
                     ) {
                         when (listItem) {
                             is LyricsListItem.Indicator -> {
-                                val visible =
-                                    isAutoScrollEnabled &&
-                                        currentEffectivePosition >= listItem.gapStartMs &&
-                                        currentEffectivePosition <= listItem.gapEndMs - 650L
-                                IntervalIndicator(listItem.gapStartMs, listItem.gapEndMs - 650L, currentEffectivePosition, visible, expressiveAccent,
+                                val visible by remember(listItem, isAutoScrollEnabled) {
+                                    derivedStateOf {
+                                        val pos = currentPositionState.longValue + lyricsOffsetForItems
+                                        isAutoScrollEnabled &&
+                                            pos >= listItem.gapStartMs &&
+                                            pos <= listItem.gapEndMs - 650L
+                                    }
+                                }
+                                val indicatorPosition by remember(listItem) {
+                                    derivedStateOf {
+                                        if (visible) currentPositionState.longValue + lyricsOffsetForItems else listItem.gapStartMs
+                                    }
+                                }
+                                IntervalIndicator(listItem.gapStartMs, listItem.gapEndMs - 650L, indicatorPosition, visible, expressiveAccent,
                                     Modifier.fillMaxWidth().padding(horizontal = 24.dp).wrapContentWidth(Alignment.CenterHorizontally))
                             }
                             is LyricsListItem.Line -> {
@@ -867,18 +880,22 @@ fun ExperimentalLyrics(
                                 val isActiveLine = activeLineIndices.contains(index)
                                 val pairedMainLineIndex = if (item.isBackground) (index - 1 downTo 0).firstOrNull { lines.getOrNull(it)?.isBackground == false } ?: -1 else -1
 
-                                val isInGapWithMain = if (item.isBackground && pairedMainLineIndex != -1) {
-                                    val pairedMainLine = lines[pairedMainLineIndex]
-                                    currentEffectivePosition >= pairedMainLine.time && currentEffectivePosition <= item.time
-                                } else false
-
-                                val bgVisible = item.isBackground && (activeLineIndices.contains(pairedMainLineIndex) || activeLineIndices.contains(index) || isInGapWithMain)
+                                val bgVisible by remember(item, pairedMainLineIndex, activeLineIndices) {
+                                    derivedStateOf {
+                                        val pos = currentPositionState.longValue + lyricsOffsetForItems
+                                        val isInGapWithMain = if (item.isBackground && pairedMainLineIndex != -1) {
+                                            val pairedMainLine = lines[pairedMainLineIndex]
+                                            pos >= pairedMainLine.time && pos <= item.time
+                                        } else false
+                                        item.isBackground && (activeLineIndices.contains(pairedMainLineIndex) || activeLineIndices.contains(index) || isInGapWithMain)
+                                    }
+                                }
 
                                 LyricsLine(
                                     index = index, item = item, isSynced = isSynced,
                                     isActiveLine = isActiveLine,
                                     bgVisible = bgVisible, isSelected = selectedIndices.contains(index),
-                                    isSelectionModeActive = isSelectionModeActive, currentPositionState = currentPositionState,
+                                    isSelectionModeActive = isSelectionModeActive, positionState = currentPositionState,
                                     lyricsOffset = (currentSong?.song?.lyricsOffset ?: 0).toLong(),
                                     playerConnection = playerConnection, lyricsTextSize = 36f, lyricsLineSpacing = 1.3f,
                                     expressiveAccent = expressiveAccent, lyricsTextPosition = lyricsTextPosition,

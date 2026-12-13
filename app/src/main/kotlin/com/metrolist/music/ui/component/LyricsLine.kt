@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -128,7 +129,7 @@ internal fun LyricsLine(
     bgVisible: Boolean,
     isSelected: Boolean,
     isSelectionModeActive: Boolean,
-    currentPositionState: Long,
+    positionState: State<Long>,
     lyricsOffset: Long,
     playerConnection: PlayerConnection,
     lyricsTextSize: Float,
@@ -280,7 +281,7 @@ internal fun LyricsLine(
                         mainText = mainText,
                         words = effectiveWords,
                         isActiveLine = isActiveLine,
-                        currentPositionState = currentPositionState,
+                        positionState = positionState,
                         lyricsOffset = lyricsOffset,
                         playerConnection = playerConnection,
                         lyricStyle = lyricStyle,
@@ -345,7 +346,7 @@ private fun WordLevelLyrics(
     mainText: String,
     words: List<WordTimestamp>,
     isActiveLine: Boolean,
-    currentPositionState: Long,
+    positionState: State<Long>,
     lyricsOffset: Long,
     playerConnection: PlayerConnection,
     lyricStyle: TextStyle,
@@ -368,7 +369,7 @@ private fun WordLevelLyrics(
         }
     }
     
-    var smoothPosition by remember { mutableLongStateOf(currentPositionState + lyricsOffset) }
+    var smoothPosition by remember { mutableLongStateOf(positionState.value + lyricsOffset) }
     
     LaunchedEffect(isActiveLine) {
         if (isActiveLine) {
@@ -389,9 +390,13 @@ private fun WordLevelLyrics(
         }
     }
     
-    LaunchedEffect(isActiveLine, currentPositionState) {
+    // Baris tidak aktif tidak butuh posisi live: warnanya statis
+    // (sudah dinyanyikan / belum). Cukup sinkron sekali pas status
+    // aktifnya berubah — sebelumnya effect ini restart tiap frame
+    // di semua baris dekat aktif.
+    LaunchedEffect(isActiveLine) {
         if (!isActiveLine) {
-            smoothPosition = currentPositionState + lyricsOffset
+            smoothPosition = positionState.value + lyricsOffset
         }
     }
 
