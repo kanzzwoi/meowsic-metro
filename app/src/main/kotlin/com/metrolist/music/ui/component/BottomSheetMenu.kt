@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -61,7 +62,15 @@ fun Modifier.darkLiquidGlass(shape: Shape): Modifier {
         .clip(shape)
         .background(
             Brush.verticalGradient(
-                colors = listOf(Color(0xFF2A2E36), Color(0xFF12141C)),
+                // Agak transparan gelap: belakangnya cuma kelihatan sebagai
+                // bayangan warna, tidak sampai mengganggu tulisan. Blur
+                // beneran di belakang sheet tidak bisa di Android rendah
+                // (sheet itu jendela terpisah; blur jendela cuma Android 12+,
+                // Haze cuma bekerja di jendela yang sama).
+                colors = listOf(
+                    Color(0xFF2A2E36).copy(alpha = 0.94f),
+                    Color(0xFF12141C).copy(alpha = 0.97f),
+                ),
             ),
         )
         .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
@@ -174,8 +183,14 @@ fun BottomSheetMenu(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .darkLiquidGlass(BottomSheetDefaults.ExpandedShape)
+                // fillMaxSize + sudut membulat cuma di atas: kaca harus
+                // nempel sampai bawah layar. Kemarin kontennya cuma
+                // setinggi isinya dan sudut bawah ikut membulat, jadi
+                // latar belakang kelihatan sebagai strip di bawah sheet.
+                .fillMaxSize()
+                .darkLiquidGlass(
+                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                )
                 .padding(horizontal = 20.dp)
         ) {
             state.content(this)
