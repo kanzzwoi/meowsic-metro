@@ -28,7 +28,10 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState as rememberMaterialBottomSheetState
 import androidx.compose.runtime.Composable
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -42,6 +45,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -91,6 +96,24 @@ class MenuState(
 
     fun dismiss() {
         isVisible = false
+    }
+}
+
+/**
+ * Blur beneran di belakang sheet/dialog, khusus Android 12+ (blur antar
+ * jendela baru ada di situ). Di bawah itu tidak melakukan apa-apa, kacanya
+ * tetap gelap agak transparan seperti biasa.
+ */
+@Composable
+fun WindowBlurBehind(radiusPx: Int = 60) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.context as? DialogWindowProvider)?.window ?: return@SideEffect
+        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        window.attributes = window.attributes.apply {
+            blurBehindRadius = radiusPx
+        }
     }
 }
 
@@ -181,6 +204,7 @@ fun BottomSheetMenu(
         },
         modifier = modifier.fillMaxHeight()
     ) {
+        WindowBlurBehind()
         Column(
             modifier = Modifier
                 // fillMaxSize + sudut membulat cuma di atas: kaca harus
