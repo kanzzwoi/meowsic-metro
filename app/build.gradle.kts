@@ -289,6 +289,7 @@ dependencies {
     implementation(libs.coroutines.guava)
 
     implementation(libs.activity)
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation(libs.hilt.navigation)
     implementation(libs.datastore)
 
