@@ -138,8 +138,8 @@ fun NewActionGrid(
                             ) {
                                 action.backgroundColor
                             } else {
-                                // Tembus di atas kaca menu, bukan hitam pekat.
-                                Color.White.copy(alpha = 0.14f)
+                                // Sama kayak kartu baris menu di bawahnya.
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
                             },
                         contentColor =
                             if (action.contentColor !=
