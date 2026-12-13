@@ -617,6 +617,9 @@ class MainActivity : FragmentActivity() {
         // Default nyala supaya dialog update muncul; toggle-nya ada di
         // Pengaturan → Pembaruan.
         val checkForUpdates by rememberPreference(CheckForUpdatesKey, defaultValue = true)
+        LaunchedEffect(Unit) {
+            com.metrolist.music.listentogether.RoomChatClient.refreshRemoteRelay(this@MainActivity)
+        }
         var availableUpdate by remember { mutableStateOf<AvailableUpdate?>(null) }
 
         if (BuildConfig.UPDATER_AVAILABLE) {

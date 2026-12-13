@@ -143,7 +143,7 @@ fun ListenTogetherSettings(navController: NavController) {
     LaunchedEffect(Unit) {
         val current = chatRelayUrl.trim().trimEnd('/')
         if (current.isNotEmpty() &&
-            (current.equals(RoomChatClient.DEFAULT_RELAY, ignoreCase = true) ||
+            (current.equals(RoomChatClient.defaultRelay(), ignoreCase = true) ||
                 RoomChatClient.isLegacyDefaultRelay(current))
         ) {
             chatRelayUrl = ""
@@ -503,7 +503,7 @@ fun ListenTogetherSettings(navController: NavController) {
                                         // Jangan tampilkan IP server bawaan; cukup nama ramahnya.
                                         chatRelayUrl.isBlank() ||
                                             chatRelayUrl.trim().trimEnd('/').equals(
-                                                RoomChatClient.DEFAULT_RELAY,
+                                                RoomChatClient.defaultRelay(),
                                                 ignoreCase = true,
                                             ) -> "Server meowsic-kanz (bawaan)"
                                         chatRelayUrl.equals("ntfy", ignoreCase = true) -> stringResource(R.string.chat_relay_url_free)

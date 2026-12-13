@@ -6,6 +6,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -68,6 +69,45 @@ class RoomChatClient(
         const val DEFAULT_RELAY = "http://178.83.180.197:28136"
 
         /**
+         * Relay address published in link.json on the website, so the owner
+         * can move servers without shipping an app update. Cached on the
+         * phone; DEFAULT_RELAY is only the first-install fallback.
+         */
+        @Volatile
+        var remoteRelayUrl: String? = null
+
+        fun defaultRelay(): String =
+            remoteRelayUrl?.trim()?.trimEnd('/')?.takeIf {
+                it.startsWith("http://") || it.startsWith("https://")
+            } ?: DEFAULT_RELAY
+
+        /** Fetch the current relay address from the website and cache it. */
+        suspend fun refreshRemoteRelay(context: android.content.Context) {
+            val prefs = context.getSharedPreferences("relay_remote", android.content.Context.MODE_PRIVATE)
+            prefs.getString("relay", null)?.let { remoteRelayUrl = it }
+            val fetched =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val conn =
+                            (java.net.URL("https://www.meowsic.web.id/link.json").openConnection()
+                                as java.net.HttpURLConnection).apply {
+                                connectTimeout = 4000
+                                readTimeout = 4000
+                            }
+                        val text = conn.inputStream.bufferedReader().use { it.readText() }
+                        Json.parseToJsonElement(text).jsonObject["relay"]
+                            ?.jsonPrimitive?.content?.trim()?.trimEnd('/')
+                    }.getOrNull()
+                }
+            if (!fetched.isNullOrBlank() &&
+                (fetched.startsWith("http://") || fetched.startsWith("https://"))
+            ) {
+                remoteRelayUrl = fetched
+                prefs.edit().putString("relay", fetched).apply()
+            }
+        }
+
+        /**
          * Addresses that used to ship as the default relay. A stored value that
          * matches one of these was never a custom choice, so it follows the
          * current default instead of staying stuck on the old server.
@@ -94,10 +134,10 @@ class RoomChatClient(
         fun activeRelay(): String? {
             val configured = relayUrl
             return when {
-                configured == null -> DEFAULT_RELAY
+                configured == null -> defaultRelay()
                 configured.equals("ntfy", ignoreCase = true) -> null
-                configured.isBlank() -> DEFAULT_RELAY
-                isLegacyDefaultRelay(configured) -> DEFAULT_RELAY
+                configured.isBlank() -> defaultRelay()
+                isLegacyDefaultRelay(configured) -> defaultRelay()
                 else -> configured
             }
         }
