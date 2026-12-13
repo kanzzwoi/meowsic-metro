@@ -242,11 +242,12 @@ internal fun LyricsShareDialog(
 ) {
     val context = LocalContext.current
     BasicAlertDialog(onDismissRequest = onDismiss) {
+        WindowBlurBehind()
         Card(
             shape = MaterialTheme.shapes.medium,
             elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            modifier = Modifier.padding(16.dp).fillMaxWidth(0.85f)
+            colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+            modifier = Modifier.padding(16.dp).fillMaxWidth(0.85f).darkLiquidGlass(MaterialTheme.shapes.medium)
         ) {
             Column(Modifier.padding(20.dp)) {
                 Text(stringResource(R.string.share_lyrics), fontWeight = FontWeight.Normal, fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
@@ -383,7 +384,8 @@ internal fun LyricsColorPickerDialog(
     }
 
     BasicAlertDialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+        WindowBlurBehind()
+        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent), modifier = Modifier.fillMaxWidth().padding(20.dp).darkLiquidGlass(RoundedCornerShape(20.dp))) {
             Column(
                 horizontalAlignment = Alignment.Start,
                 modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp)

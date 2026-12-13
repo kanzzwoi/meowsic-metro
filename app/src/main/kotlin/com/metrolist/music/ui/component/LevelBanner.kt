@@ -166,7 +166,14 @@ fun LevelTiersDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor =
+            if (MaterialTheme.colorScheme.surface.let { it.red + it.green + it.blue } < 1.5f) {
+                androidx.compose.ui.graphics.Color(0xF214161C)
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
         title = {
+            WindowBlurBehind()
             Text(
                 text = stringResource(R.string.level_tiers_title),
                 style = MaterialTheme.typography.titleLarge,

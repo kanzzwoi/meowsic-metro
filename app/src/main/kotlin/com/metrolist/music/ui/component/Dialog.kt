@@ -152,6 +152,7 @@ fun AccountSettingsDialog(
                 dismissOnClickOutside = true,
             ),
     ) {
+        WindowBlurBehind()
         Box(
             modifier =
                 Modifier

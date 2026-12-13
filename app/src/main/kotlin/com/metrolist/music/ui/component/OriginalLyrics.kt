@@ -1799,10 +1799,12 @@ fun OriginalLyrics(
 
         if (showProgressDialog) {
             BasicAlertDialog(onDismissRequest = { /* Don't dismiss */ }) {
+                WindowBlurBehind()
                 Card( // Use Card for better styling
                     shape = MaterialTheme.shapes.medium,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                    modifier = Modifier.darkLiquidGlass(MaterialTheme.shapes.medium),
                 ) {
                     Box(modifier = Modifier.padding(32.dp)) {
                         Text(
@@ -1817,17 +1819,19 @@ fun OriginalLyrics(
         if (showShareDialog && shareDialogData != null) {
             val (lyricsText, songTitle, artists) = shareDialogData!! // Renamed 'lyrics' to 'lyricsText' for clarity
             BasicAlertDialog(onDismissRequest = { showShareDialog = false }) {
+                WindowBlurBehind()
                 Card(
                     shape = MaterialTheme.shapes.medium,
                     elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
                     colors =
                         CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
                         ),
                     modifier =
                         Modifier
                             .padding(16.dp)
-                            .fillMaxWidth(0.85f),
+                            .fillMaxWidth(0.85f)
+                            .darkLiquidGlass(MaterialTheme.shapes.medium),
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text(
@@ -2007,12 +2011,15 @@ fun OriginalLyrics(
             }
 
             BasicAlertDialog(onDismissRequest = { showColorPickerDialog = false }) {
+                WindowBlurBehind()
                 Card(
                     shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
+                            .padding(20.dp)
+                            .darkLiquidGlass(RoundedCornerShape(20.dp)),
                 ) {
                     Column(
                         horizontalAlignment = Alignment.Start,
