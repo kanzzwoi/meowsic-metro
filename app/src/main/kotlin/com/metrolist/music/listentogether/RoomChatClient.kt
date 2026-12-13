@@ -69,7 +69,7 @@ class RoomChatClient(
         const val DEFAULT_RELAY = "http://178.83.180.197:28136"
 
         /**
-         * Relay address published in link.json on the website, so the owner
+         * Relay address published in relay.json on the website, so the owner
          * can move servers without shipping an app update. Cached on the
          * phone; DEFAULT_RELAY is only the first-install fallback.
          */
@@ -89,7 +89,7 @@ class RoomChatClient(
                 withContext(Dispatchers.IO) {
                     runCatching {
                         val conn =
-                            (java.net.URL("https://www.meowsic.web.id/link.json").openConnection()
+                            (java.net.URL("https://www.meowsic.web.id/relay.json").openConnection()
                                 as java.net.HttpURLConnection).apply {
                                 connectTimeout = 4000
                                 readTimeout = 4000
