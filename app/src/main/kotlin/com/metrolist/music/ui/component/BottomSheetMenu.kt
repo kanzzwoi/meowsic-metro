@@ -16,7 +16,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.IntOffset
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
@@ -229,6 +234,31 @@ fun BottomSheetMenu(
         }
     }
     var dragY by remember { mutableStateOf(0f) }
+    val sheetNestedScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // Sheet lagi ketarik: gerakan ke atas balikin dulu.
+                if (dragY > 0f && available.y < 0f) {
+                    val consumed = available.y.coerceAtLeast(-dragY)
+                    dragY += consumed
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                // Konten sudah mentok atas dan masih ditarik ke bawah: sheet ikut.
+                if (available.y > 0f) {
+                    dragY += available.y
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (dragY > 120f) dismiss() else dragY = 0f
+                return available
+            }
+        }
+    }
     LaunchedEffect(state.isVisible) { if (state.isVisible) dragY = 0f }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -259,6 +289,7 @@ fun BottomSheetMenu(
                     .fillMaxWidth()
                     .heightIn(max = maxSheetHeight)
                     .offset { IntOffset(0, dragY.toInt().coerceAtLeast(0)) }
+                    .nestedScroll(sheetNestedScroll)
                     .clip(shape)
                     .then(
                         if (dark && hazeState != null) {
