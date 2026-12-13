@@ -1436,6 +1436,7 @@ class MainActivity : FragmentActivity() {
                                         BottomSheetPlayer(
                                             state = playerBottomSheetState,
                                             navController = navController,
+                                            modifier = Modifier.hazeSource(hazeState),
                                             pureBlack = pureBlack,
                                         )
                                     }
@@ -1500,6 +1501,7 @@ class MainActivity : FragmentActivity() {
                                         BottomSheetPlayer(
                                             state = playerBottomSheetState,
                                             navController = navController,
+                                            modifier = Modifier.hazeSource(hazeState),
                                             pureBlack = pureBlack,
                                         )
                                     }
@@ -1604,7 +1606,7 @@ class MainActivity : FragmentActivity() {
 
                     BottomSheetMenu(
                         state = LocalMenuState.current,
-                        modifier = Modifier.align(Alignment.BottomCenter),
+                        hazeState = hazeState,
                     )
 
                     BottomSheetPage(

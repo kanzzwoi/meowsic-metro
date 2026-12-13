@@ -5,7 +5,24 @@
 
 package com.metrolist.music.ui.component
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +31,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,8 +91,8 @@ fun Modifier.darkLiquidGlass(shape: Shape): Modifier {
                 // (sheet itu jendela terpisah; blur jendela cuma Android 12+,
                 // Haze cuma bekerja di jendela yang sama).
                 colors = listOf(
-                    Color(0xFF2A2E36).copy(alpha = 0.94f),
-                    Color(0xFF12141C).copy(alpha = 0.97f),
+                    Color(0xFF2A2E36).copy(alpha = 0.62f),
+                    Color(0xFF12141C).copy(alpha = 0.72f),
                 ),
             ),
         )
@@ -172,60 +190,102 @@ fun AnimatedBottomSheet(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Menu bawah sebagai overlay di jendela yang sama (bukan ModalBottomSheet
+ * jendela terpisah), supaya kacanya bisa nge-blur isi layar di belakangnya
+ * pakai Haze di semua Android — fallback yang sama kayak BitChord di bawah
+ * Android 12. Isi menu tetap ColumnScope yang sama.
+ */
 @Composable
 fun BottomSheetMenu(
     modifier: Modifier = Modifier,
     state: MenuState,
+    hazeState: HazeState? = null,
     background: Color = MaterialTheme.colorScheme.surface,
 ) {
     val focusManager = LocalFocusManager.current
-    val sheetState = rememberMaterialBottomSheetState(initialValue = SheetValue.Hidden)
+    var lastContent by remember { mutableStateOf(state.content) }
+    LaunchedEffect(state.content) {
+        if (state.isVisible) lastContent = state.content
+    }
+    fun dismiss() {
+        focusManager.clearFocus()
+        state.isVisible = false
+    }
+    BackHandler(enabled = state.isVisible) { dismiss() }
 
-    AnimatedBottomSheet(
-        isVisible = state.isVisible,
-        onDismissRequest = {
-            focusManager.clearFocus()
-            state.isVisible = false
-        },
-        sheetState = sheetState,
-        // Kaca gelapnya digambar di konten (gradient + tepian), container
-        // sheet-nya transparan supaya gradient-nya yang kelihatan.
-        // Bukan transparan: jendela sheet meluas sampai area navigation
-        // bar di bawah konten; kalau container transparan, latar belakang
-        // nembus jadi strip kosong di paling bawah pas sheet ditarik penuh.
-        containerColor =
-            if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {
-                Color(0xFF12141C)
-            } else {
-                MaterialTheme.colorScheme.surface
-            },
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(vertical = 12.dp)
-                    .size(width = 40.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-            )
-        },
-        modifier = modifier.fillMaxHeight()
-    ) {
-        WindowBlurBehind()
-        Column(
-            modifier = Modifier
-                // fillMaxSize + sudut membulat cuma di atas: kaca harus
-                // nempel sampai bawah layar. Kemarin kontennya cuma
-                // setinggi isinya dan sudut bawah ikut membulat, jadi
-                // latar belakang kelihatan sebagai strip di bawah sheet.
-                .fillMaxSize()
-                .darkLiquidGlass(
-                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                )
-                .padding(horizontal = 20.dp)
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val glassStyle = remember(dark) {
+        HazeBlurStyle {
+            blurEnabled(true)
+            blurRadius(24.dp)
+            noiseFactor(0f)
+            backgroundColor(Color(0xFF12141C).copy(alpha = 0.60f))
+            colorEffects(listOf(HazeColorEffect.tint(Color.White.copy(alpha = 0.06f))))
+            fallbackColorEffect(HazeColorEffect.tint(Color(0xFF12141C).copy(alpha = 0.80f)))
+        }
+    }
+    var dragY by remember { mutableStateOf(0f) }
+    LaunchedEffect(state.isVisible) { if (state.isVisible) dragY = 0f }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = state.isVisible,
+            enter = fadeIn(),
+            exit = fadeOut(),
         ) {
-            state.content(this)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.30f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { dismiss() },
+            )
+        }
+        AnimatedVisibility(
+            visible = state.isVisible,
+            enter = slideInVertically(initialOffsetY = { it }),
+            exit = slideOutVertically(targetOffsetY = { it }),
+            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset { IntOffset(0, dragY.toInt().coerceAtLeast(0)) }
+                    .clip(shape)
+                    .then(
+                        if (dark && hazeState != null) {
+                            Modifier.hazeBlur(input = HazeInput.Sources(hazeState), style = glassStyle)
+                        } else if (dark) {
+                            Modifier.background(Color(0xFF12141C).copy(alpha = 0.80f))
+                        } else {
+                            Modifier.background(MaterialTheme.colorScheme.surface)
+                        },
+                    )
+                    .border(0.5.dp, Color.White.copy(alpha = 0.10f), shape)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(androidx.compose.ui.Alignment.CenterHorizontally)
+                        .padding(vertical = 12.dp)
+                        .size(width = 40.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragEnd = { if (dragY > 120f) dismiss() else dragY = 0f },
+                                onDragCancel = { dragY = 0f },
+                            ) { _, amount -> dragY = (dragY + amount).coerceAtLeast(0f) }
+                        },
+                )
+                lastContent(this)
+            }
         }
     }
 }
