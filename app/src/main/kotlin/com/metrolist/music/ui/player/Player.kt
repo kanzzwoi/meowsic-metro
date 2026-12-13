@@ -2148,9 +2148,16 @@ fun BottomSheetPlayer(
                             .padding(bottom = bottomPadding),
                 ) {
                     if (thumbnailTopMode) {
-                        Spacer(Modifier.height(16.dp))
-                        mediaMetadata?.let {
-                            titleRowContent(it)
+                        // Header jangan masuk ke bawah status bar.
+                        Column(
+                            modifier = Modifier.windowInsetsPadding(
+                                WindowInsets.statusBars.only(WindowInsetsSides.Top),
+                            ),
+                        ) {
+                            Spacer(Modifier.height(12.dp))
+                            mediaMetadata?.let {
+                                titleRowContent(it)
+                            }
                         }
                     }
                     Box(

@@ -627,9 +627,9 @@ fun ExperimentalLyrics(
         val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
         if (lyricsThumbnailTop) {
             // Mode thumbnail di atas ala BitChord: atas baris aktif
-            // nempel 16dp di bawah header, baris sebelumnya kepotong
+            // nempel 28dp di bawah header, baris sebelumnya kepotong
             // di atasnya. Ukuran baris saling menghapus di rumus ini.
-            center - viewportHeight / 2 + with(density) { 16.dp.roundToPx() }
+            center - viewportHeight / 2 + with(density) { 28.dp.roundToPx() }
         } else {
             center - ((size + focusGapPx) / 2).toInt()
         }
@@ -747,7 +747,9 @@ fun ExperimentalLyrics(
             // Ala v14 (LyricsView.kt): fade dibatasi max 1/4 tinggi wadah.
             // Tanpa batas ini, di landscape (~360dp) fade 130+160dp menelan
             // ~80% panel — baris aktif + terjemahannya ikut pudar.
-            val fadeTop = minOf(LYRICS_FADE_TOP_DP, maxHeight / 4)
+            // Mode thumbnail di atas: baris aktif nempel di atas, fade
+            // atas 130dp bakal bikin dia pudar kayak belum nyala.
+            val fadeTop = if (lyricsThumbnailTop) 28.dp else minOf(LYRICS_FADE_TOP_DP, maxHeight / 4)
             val fadeBottom = minOf(LYRICS_FADE_BOTTOM_DP, maxHeight / 4)
             // Dari maxHeight wadahnya, bukan dari viewportHeight terukur:
             // padding atas ini harus sudah benar sejak frame pertama.
@@ -780,7 +782,7 @@ fun ExperimentalLyrics(
                 // Setengah viewport di atas baris pertama dan di bawah
                 // baris terakhir, supaya keduanya juga bisa ditengahkan.
                 contentPadding = PaddingValues(
-                    top = if (lyricsThumbnailTop) 16.dp else halfViewport,
+                    top = if (lyricsThumbnailTop) 28.dp else halfViewport,
                     bottom = if (lyricsThumbnailTop) maxHeight * 0.86f else halfViewport,
                 ),
             ) {
