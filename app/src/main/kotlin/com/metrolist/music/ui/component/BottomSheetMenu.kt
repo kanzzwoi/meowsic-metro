@@ -6,6 +6,7 @@
 package com.metrolist.music.ui.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -35,13 +36,36 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 val LocalMenuState = compositionLocalOf { MenuState() }
+
+/**
+ * Liquid glass gelap OPAK buat sheet/dialog: gradient abu kebiruan ke
+ * pekat + tepian terang tipis. Sengaja tidak transparan — belakangnya
+ * tidak tembus, tulisan di dalamnya tetap enak dibaca. Cuma dipakai
+ * saat tema gelap; tema terang tetap warna permukaan biasa.
+ */
+@Composable
+fun Modifier.darkLiquidGlass(shape: Shape): Modifier {
+    val surface = MaterialTheme.colorScheme.surface
+    val dark = surface.luminance() < 0.5f
+    if (!dark) return this.clip(shape).background(surface)
+    return this
+        .clip(shape)
+        .background(
+            Brush.verticalGradient(
+                colors = listOf(Color(0xFF2A2E36), Color(0xFF12141C)),
+            ),
+        )
+        .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+}
 
 @Stable
 class MenuState(
@@ -133,7 +157,9 @@ fun BottomSheetMenu(
             state.isVisible = false
         },
         sheetState = sheetState,
-        containerColor = background,
+        // Kaca gelapnya digambar di konten (gradient + tepian), container
+        // sheet-nya transparan supaya gradient-nya yang kelihatan.
+        containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
         dragHandle = {
             Box(
@@ -149,6 +175,7 @@ fun BottomSheetMenu(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .darkLiquidGlass(BottomSheetDefaults.ExpandedShape)
                 .padding(horizontal = 20.dp)
         ) {
             state.content(this)

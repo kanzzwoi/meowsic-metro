@@ -79,13 +79,14 @@ fun DefaultDialog(
         Surface(
             modifier = Modifier.padding(24.dp),
             shape = AlertDialogDefaults.shape,
-            color = AlertDialogDefaults.containerColor,
+            color = androidx.compose.ui.graphics.Color.Transparent,
             tonalElevation = AlertDialogDefaults.TonalElevation,
         ) {
             Column(
                 horizontalAlignment = horizontalAlignment,
                 modifier =
                     modifier
+                        .darkLiquidGlass(AlertDialogDefaults.shape)
                         .padding(24.dp),
             ) {
                 if (icon != null) {
@@ -168,14 +169,16 @@ fun AccountSettingsDialog(
                         .padding(16.dp)
                         .clip(RoundedCornerShape(28.dp)),
                 shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface,
+                color = androidx.compose.ui.graphics.Color.Transparent,
                 tonalElevation = 8.dp,
             ) {
+              Box(modifier = Modifier.darkLiquidGlass(MaterialTheme.shapes.large)) {
                 AccountSettings(
                     navController = navController,
                     onClose = onDismiss,
                     latestVersionName = latestVersionName,
                 )
+              }
             }
         }
     }
@@ -252,13 +255,14 @@ fun ListDialog(
         Surface(
             modifier = Modifier.padding(24.dp),
             shape = AlertDialogDefaults.shape,
-            color = AlertDialogDefaults.containerColor,
+            color = androidx.compose.ui.graphics.Color.Transparent,
             tonalElevation = AlertDialogDefaults.TonalElevation,
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier =
                     modifier
+                        .darkLiquidGlass(AlertDialogDefaults.shape)
                         .padding(vertical = 24.dp)
                         .imePadding(),
             ) {
