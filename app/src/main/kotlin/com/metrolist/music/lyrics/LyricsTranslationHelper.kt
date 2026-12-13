@@ -172,8 +172,11 @@ object LyricsTranslationHelper {
         }
     }
 
-    private fun getCacheKey(text: String, mode: String, targetLanguage: String): String {
-        return "${text.hashCode()}_${mode}_${targetLanguage}"
+    private fun getCacheKey(text: String, mode: String, targetLanguage: String, systemPrompt: String = ""): String {
+        // Prompt custom WAJIB ikut kunci cache. Tanpa itu, ganti prompt
+        // tidak pernah berpengaruh: lagu yang sama selalu kena cache hasil
+        // prompt lama dan API tidak pernah dipanggil lagi.
+        return "${text.hashCode()}_${mode}_${targetLanguage}_${systemPrompt.hashCode()}"
     }
 
     /**
@@ -338,7 +341,7 @@ object LyricsTranslationHelper {
                     val fullText = nonEmptyEntries.joinToString("\n") { it.second.text }
 
                     // Check cache first
-                    val cacheKey = getCacheKey(fullText, mode, targetLanguage)
+                    val cacheKey = getCacheKey(fullText, mode, targetLanguage, systemPrompt)
                     val cachedTranslations = translationCache[cacheKey]
                     if (cachedTranslations != null && cachedTranslations.size >= nonEmptyEntries.size) {
                         // Use cached translations
@@ -533,7 +536,7 @@ object LyricsTranslationHelper {
                             }
 
                             // Cache the translations
-                            val cacheKey = getCacheKey(fullText, mode, targetLanguage)
+                            val cacheKey = getCacheKey(fullText, mode, targetLanguage, systemPrompt)
                             translationCache[cacheKey] = translatedLines
 
                             // Catat mesinnya sebelum menyimpan ke DB: pemuatan ulang
