@@ -201,7 +201,30 @@ fun ArtistScreen(
             state = lazyListState,
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
         ) {
-            if (artistPage == null && !showLocal) {
+            if (artistPage == null && !showLocal && viewModel.loadFailed) {
+                item(key = "load_error") {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth().padding(top = 160.dp, start = 32.dp, end = 32.dp),
+                    ) {
+                        Text(
+                            "Halaman artis gagal dimuat",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Periksa koneksi lalu coba lagi.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(20.dp))
+                        OutlinedButton(onClick = { viewModel.fetchArtistsFromYTM() }) {
+                            Text("Coba lagi")
+                        }
+                    }
+                }
+            } else if (artistPage == null && !showLocal) {
                 item(key = "shimmer") {
                     ShimmerHost(
                         modifier =
@@ -528,7 +551,7 @@ fun ArtistScreen(
                 }
 
                 // Show loading shimmer for sections when API hasn't returned yet
-                if (artistPage == null && !showLocal) {
+                if (artistPage == null && !showLocal && !viewModel.loadFailed) {
                     item(key = "section_shimmer") {
                         ShimmerHost {
                             repeat(4) { ListItemPlaceHolder() }

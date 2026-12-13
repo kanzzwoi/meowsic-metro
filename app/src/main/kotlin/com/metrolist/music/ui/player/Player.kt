@@ -1355,7 +1355,10 @@ fun BottomSheetPlayer(
                                                         val artistId = parts.getOrNull(0).orEmpty()
                                                         val artistName = parts.getOrNull(1).orEmpty()
                                                         when {
-                                                            artistId.isNotBlank() -> {
+                                                            // Id lokal (LA...) tidak bisa dibuka sebagai halaman
+                                                            // artis YouTube; perlakukan seperti tanpa id.
+                                                            artistId.startsWith("UC") ||
+                                                                artistId.startsWith("FEmusic_library_privately_owned_artist") -> {
                                                                 navController.navigate("artist/$artistId")
                                                                 state.collapseSoft()
                                                             }

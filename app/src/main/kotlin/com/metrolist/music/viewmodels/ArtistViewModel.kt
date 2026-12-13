@@ -14,6 +14,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.metrolist.innertube.YouTube
 import com.metrolist.innertube.models.AlbumItem
+import com.metrolist.innertube.models.ArtistItem
 import com.metrolist.innertube.models.EpisodeItem
 import com.metrolist.innertube.models.PlaylistItem
 import com.metrolist.innertube.models.PodcastItem
@@ -51,6 +52,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import javax.inject.Inject
 import com.metrolist.music.extensions.filterVideoSongs as filterVideoSongsLocal
@@ -66,6 +68,8 @@ class ArtistViewModel @Inject constructor(
     val artistId = savedStateHandle.get<String>("artistId")!!
     private val isPodcastChannel = savedStateHandle.get<Boolean>("isPodcastChannel") ?: false
     var artistPage by mutableStateOf<ArtistPage?>(null)
+    var loadFailed by mutableStateOf(false)
+        private set
 
     // Track API subscription state separately
     private val _apiSubscribed = MutableStateFlow<Boolean?>(null)
@@ -142,10 +146,34 @@ class ArtistViewModel @Inject constructor(
 
     fun fetchArtistsFromYTM() {
         viewModelScope.launch {
+            loadFailed = false
             val hideExplicit = context.dataStore.get(HideExplicitKey, false)
             val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
             val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
-            YouTube.artist(artistId)
+            // Id lokal / id basi tidak bisa di-browse: resolve dulu lewat
+            // channelId tersimpan atau pencarian nama, jangan loading selamanya.
+            var browseId = artistId
+            if (!browseId.startsWith("UC") &&
+                !browseId.startsWith("FEmusic_library_privately_owned_artist")
+            ) {
+                val local = database.artist(artistId).firstOrNull()?.artist
+                browseId = local?.channelId?.takeIf { it.startsWith("UC") }
+                    ?: local?.name?.let { name ->
+                        withTimeoutOrNull(15_000) {
+                            YouTube.search(name, YouTube.SearchFilter.FILTER_ARTIST)
+                                .getOrNull()?.items
+                                ?.filterIsInstance<ArtistItem>()
+                                ?.firstOrNull()?.id
+                        }
+                    }
+                    ?: browseId
+            }
+            val result = withTimeoutOrNull(25_000) { YouTube.artist(browseId) }
+            if (result == null) {
+                if (artistPage == null) loadFailed = true
+                return@launch
+            }
+            result
                 .onSuccess { page ->
                     // Collect all items from all sections and resolve artist IDs once
                     val allItems = page.sections.flatMap { it.items }
@@ -257,6 +285,7 @@ class ArtistViewModel @Inject constructor(
                     _apiSubscribed.value = resolvedPage.isSubscribed
                 }.onFailure {
                     reportException(it)
+                    if (artistPage == null) loadFailed = true
                 }
         }
     }
