@@ -184,8 +184,18 @@ Reply ONLY with a JSON object {"lines": [...]} containing exactly $lineCount str
                 // ketat — makanya model bisa jawab prosa. Selalu tempel aturan
                 // JSON di belakangnya, jadi format {"lines": [...]} tetap
                 // dijaga apa pun isi prompt custom-nya.
+                // Prompt custom tetap dipakai (gaya bahasanya yang dicari
+                // user), tapi kata "lyrics"/"song"/"lirik"/"lagu" dibuang:
+                // kata-kata itu yang bikin model menolak lalu mendeskripsikan
+                // lagunya, dan retry generik sesudahnya membuang gaya custom
+                // sepenuhnya — makanya prompt custom terasa tidak berpengaruh.
+                val sanitizedCustom = customSystemPrompt
+                    .replace(Regex("(?i)\\blyrics?\\b"), "text")
+                    .replace(Regex("(?i)\\bsongs?\\b"), "text")
+                    .replace(Regex("(?i)\\blirik\\b"), "teks")
+                    .replace(Regex("(?i)\\blagu\\b"), "teks")
                 val systemPrompt =
-                    (if (forceGeneric) "" else customSystemPrompt)
+                    (if (forceGeneric) "" else sanitizedCustom)
                         .takeIf(String::isNotBlank)?.replace("{lineCount}", lineCount.toString())
                         ?.let { "$it\n\nAlways reply with ONLY a JSON object {\"lines\": [...]} containing exactly $lineCount strings, no other text." }
                         ?: defaultSystemPrompt(lineCount)
