@@ -224,7 +224,6 @@ import com.metrolist.music.ui.theme.ColorSaver
 import com.metrolist.music.ui.theme.DefaultThemeColor
 import com.metrolist.music.ui.theme.MetrolistTheme
 import com.metrolist.music.ui.theme.LiquidGradientBackground
-import com.metrolist.music.ui.theme.isLowRamDevice
 import com.metrolist.music.ui.theme.extractThemeColor
 import com.metrolist.music.ui.utils.appBarScrollBehavior
 import com.metrolist.music.ui.utils.resetHeightOffset
@@ -803,11 +802,9 @@ class MainActivity : FragmentActivity() {
         // Bar jadi kaca buram di atas wallpaper — ditempel ke background,
         // jadi konten yang di-scroll ke bawahnya cuma kelihatan blur,
         // nggak nembus dan nggak perlu blok hitam solid.
-        val lowRamDevice = remember { isLowRamDevice() }
         val topBarHazeStyle = remember {
             HazeBlurStyle {
-                // HP kentang: blur kaca mati, tint fallback yang jalan.
-                blurEnabled(!lowRamDevice)
+                blurEnabled(true)
                 blurRadius(18.dp)
                 noiseFactor(0f)
                 backgroundColor(Color(0xFF2A2E36).copy(alpha = 0.45f))
@@ -820,14 +817,7 @@ class MainActivity : FragmentActivity() {
             }
         }
         // Wallpaper latar: biru (default), pink, merah, ungu, hitam pekat.
-        // Nilai awal dibaca dari cermin SharedPreferences (sinkron) supaya
-        // frame pertama langsung wallpaper pilihan user, bukan default biru
-        // yang kelihatan sekilas lalu berubah pas DataStore selesai baca.
-        val wallpaperMirror = remember { getSharedPreferences("wallpaper_mirror", MODE_PRIVATE) }
-        val wallpaperStylePref by rememberPreference(
-            WallpaperStyleKey,
-            defaultValue = wallpaperMirror.getString("style", "blue") ?: "blue",
-        )
+        val wallpaperStylePref by rememberPreference(WallpaperStyleKey, defaultValue = "blue")
         val wallpaperRes: Int? =
             when (wallpaperStylePref) {
                 "pink" -> R.drawable.meowsic_background_pink
@@ -838,17 +828,7 @@ class MainActivity : FragmentActivity() {
                 "custom" -> R.drawable.meowsic_background
                 else -> R.drawable.meowsic_background
             }
-        val customWallpaperName by rememberPreference(
-            CustomWallpaperFileKey,
-            defaultValue = wallpaperMirror.getString("custom_file", CustomWallpaperFileName)
-                ?: CustomWallpaperFileName,
-        )
-        LaunchedEffect(wallpaperStylePref, customWallpaperName) {
-            wallpaperMirror.edit()
-                .putString("style", wallpaperStylePref)
-                .putString("custom_file", customWallpaperName)
-                .apply()
-        }
+        val customWallpaperName by rememberPreference(CustomWallpaperFileKey, defaultValue = CustomWallpaperFileName)
         val customWallpaperFile: File? =
             if (wallpaperStylePref == "custom") {
                 File(this@MainActivity.filesDir, customWallpaperName).takeIf { it.exists() }

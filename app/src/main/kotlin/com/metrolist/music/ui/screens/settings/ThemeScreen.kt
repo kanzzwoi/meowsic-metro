@@ -479,7 +479,7 @@ fun ThemeControls(
                         val options =
                             UCrop.Options().apply {
                                 setCompressionFormat(Bitmap.CompressFormat.JPEG)
-                                setCompressionQuality(82)
+                                setCompressionQuality(90)
                                 setHideBottomControls(true)
                                 setToolbarTitle(cropTitle)
                                 setStatusBarLight(!cropDarkTheme)
@@ -492,9 +492,7 @@ fun ThemeControls(
                             UCrop
                                 .of(sourceUri, destUri)
                                 .withAspectRatio(9f, 16f)
-                                // Dikompres otomatis biar ringan: 900x1600 cukup
-                                // buat wallpaper di semua HP, file + bitmap-nya jauh lebih kecil.
-                                .withMaxResultSize(900, 1600)
+                                .withMaxResultSize(1080, 1920)
                                 .withOptions(options)
                                 .getIntent(context)
                         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

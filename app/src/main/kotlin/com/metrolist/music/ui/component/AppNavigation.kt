@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -57,7 +56,6 @@ import com.metrolist.music.constants.FloatingNavBarGap
 import com.metrolist.music.constants.NavigationBarHeight
 import com.metrolist.music.constants.SlimNavBarHeight
 import com.metrolist.music.ui.screens.Screens
-import com.metrolist.music.ui.theme.isLowRamDevice
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -355,11 +353,9 @@ private fun GlassNavBarContainer(
     // di Android 11 ke bawah blur mati secara default dan cuma diganti scrim;
     // dengan ini Haze memakai jalur RenderScript di HP lama. Kalau blur nggak
     // tersedia, fallback-nya tint gelap yang sama kayak pil kaca sebelumnya.
-    val navContext = LocalContext.current
     val navHazeStyle = remember {
         HazeBlurStyle {
-            // HP kentang: blur kaca mati, tint fallback yang jalan.
-            blurEnabled(!navContext.isLowRamDevice())
+            blurEnabled(true)
             blurRadius(18.dp)
             noiseFactor(0f)
             backgroundColor(Color(0xFF2A2E36).copy(alpha = 0.45f))

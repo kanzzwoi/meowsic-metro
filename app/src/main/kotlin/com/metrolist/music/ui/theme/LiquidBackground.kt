@@ -5,7 +5,6 @@
 
 package com.metrolist.music.ui.theme
 
-import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -75,15 +74,18 @@ fun LiquidGradientBackground(
     val baseTop = Color(0xFF0C1E40)
     val baseBottom = Color(0xFF030710)
 
-    // Satu lapisan saja: dasar warna solid (bukan canvas gradient yang
-    // digambar terus di bawah gambar) + gambar wallpaper di atasnya.
-    // Dulu gradient + gambar tajam + gambar buram + lapisan gelap semua
-    // ditumpuk full-screen, berat di HP kentang.
-    Box(modifier = modifier.fillMaxSize().background(baseBottom)) {
+    Box(modifier = modifier.fillMaxSize()) {
         if (customWallpaperFile == null && wallpaperRes == null) {
-            // Pilihan "hitam pekat".
-            Box(modifier = Modifier.fillMaxSize().background(Color.Black))
+            // Pilihan "hitam pekat": satu drawRect, paling ringan.
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawRect(color = Color.Black)
+            }
         } else {
+            // Dasar gradient (statis, sekali gambar) — juga jadi fallback
+            // kalau gambar wallpaper gagal di-decode di perangkat tertentu.
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawRect(brush = Brush.verticalGradient(colors = listOf(baseTop, baseBottom)))
+            }
 
             WallpaperImage(
                 wallpaperRes = wallpaperRes,
@@ -119,54 +121,14 @@ fun WallpaperImage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val blurBucket = (blur.coerceIn(0, 100) / 2) * 2
-    val sourceKey =
-        customWallpaperFile?.let { "${it.absolutePath}-${it.lastModified()}" }
-            ?: "res-$wallpaperRes"
-    // Versi buram dihitung dari bitmap kecil (stack blur) supaya jalan di
-    // semua versi Android. Selama belum jadi, gambar tajam yang tampil;
-    // begitu jadi, gambar tajamnya dibuang — jangan dua-duanya ditumpuk.
-    val blurred by
-        produceState<ImageBitmap?>(
-            initialValue = null,
-            sourceKey,
-            blurBucket,
-        ) {
-            value =
-                if (blurBucket > 0 && (customWallpaperFile != null || wallpaperRes != null)) {
-                    withContext(Dispatchers.Default) {
-                        runCatching {
-                            decodeWallpaperBitmap(context, wallpaperRes, customWallpaperFile)
-                                ?.let { source ->
-                                    stackBlur(
-                                        source,
-                                        radius = (blurBucket * 0.45f).roundToInt().coerceIn(1, 45),
-                                    ).asImageBitmap()
-                                }
-                        }.getOrNull()
-                    }
-                } else {
-                    null
-                }
-        }
     Box(modifier = modifier) {
-        val blurredBitmap = blurred
-        if (blurredBitmap != null) {
-            Image(
-                bitmap = blurredBitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else if (customWallpaperFile != null) {
+        // Gambar tajam selalu digambar di bawah: jadi fallback selama
+        // versi buramnya dihitung, dan satu-satunya gambar saat blur = 0.
+        if (customWallpaperFile != null) {
             AsyncImage(
                 model =
                     ImageRequest.Builder(context)
                         .data(customWallpaperFile)
-                        // Decode dibatasi 900x1600: bitmap 1080x1920 itu
-                        // ~8MB di memori, di layar HP kentang nggak ada
-                        // bedanya kelihatan.
-                        .size(900, 1600)
                         .memoryCacheKey("custom-wallpaper-${customWallpaperFile.lastModified()}")
                         .build(),
                 contentDescription = null,
@@ -180,6 +142,39 @@ fun WallpaperImage(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+        }
+
+        if (blur > 0 && (customWallpaperFile != null || wallpaperRes != null)) {
+            val sourceKey =
+                customWallpaperFile?.let { "${it.absolutePath}-${it.lastModified()}" }
+                    ?: "res-$wallpaperRes"
+            // Bucket per 2 supaya geser slider tidak menghitung ulang tiap angka.
+            val blurBucket = (blur.coerceIn(0, 100) / 2) * 2
+            key(sourceKey) {
+                val blurred by
+                    produceState<ImageBitmap?>(initialValue = null, blurBucket) {
+                        value =
+                            withContext(Dispatchers.Default) {
+                                runCatching {
+                                    decodeWallpaperBitmap(context, wallpaperRes, customWallpaperFile)
+                                        ?.let { source ->
+                                            stackBlur(
+                                                source,
+                                                radius = (blurBucket * 0.45f).roundToInt().coerceIn(1, 45),
+                                            ).asImageBitmap()
+                                        }
+                                }.getOrNull()
+                            }
+                    }
+                blurred?.let { bitmap ->
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
         }
     }
 }
@@ -488,18 +483,4 @@ private fun DrawScope.band(
             ),
         style = Stroke(width = 2f),
     )
-}
-
-/**
- * HP kentang (RAM total di bawah ~4,5GB, mis. 4/64): efek blur kaca
- * dimatikan dan diganti tint fallback-nya, yang memang sudah disiapkan
- * buat itu. Tampilan tetap kaca gelap, cuma nggak blur beneran.
- */
-fun Context.isLowRamDevice(): Boolean {
-    val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        ?: return false
-    if (activityManager.isLowRamDevice) return true
-    val memoryInfo = ActivityManager.MemoryInfo()
-    activityManager.getMemoryInfo(memoryInfo)
-    return memoryInfo.totalMem < 4_500_000_000L
 }

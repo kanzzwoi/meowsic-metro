@@ -830,13 +830,6 @@ fun ExperimentalLyrics(
                 mergedLyricsList.forEachIndexed { listIndex, listItem ->
                     key(listItem) {
                         val targetOffset = anchorY + positions.getOrDefault(listIndex, (listIndex - activeListIndex) * lineHeightPx)
-                        // Cuma baris di sekitar layar yang di-compose (satu
-                        // viewport margin di atas/bawah buat scroll manual).
-                        // Dulu semua baris hidup sekaligus — lagu panjang
-                        // bikin HP kentang patah-patah. Animasi transisinya
-                        // tidak berubah, baris yang kelihatan sama persis.
-                        val itemY = targetOffset + userManualOffset
-                        if (listIndex == activeListIndex || (itemY > -maxHeightPx && itemY < maxHeightPx * 2)) {
                         val frozenOffset = remember { mutableFloatStateOf(targetOffset) }
                         LaunchedEffect(isAutoScrollEnabled, targetOffset, isInitialLayout) {
                             if (isAutoScrollEnabled || isInitialLayout) frozenOffset.floatValue = targetOffset
@@ -936,7 +929,6 @@ fun ExperimentalLyrics(
                                     )
                                 }
                             }
-                        }
                         }
                     }
                 }
