@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -129,7 +128,7 @@ internal fun LyricsLine(
     bgVisible: Boolean,
     isSelected: Boolean,
     isSelectionModeActive: Boolean,
-    positionState: State<Long>,
+    currentPositionState: Long,
     lyricsOffset: Long,
     playerConnection: PlayerConnection,
     lyricsTextSize: Float,
@@ -225,14 +224,7 @@ internal fun LyricsLine(
                     }
                 } else inactiveAlpha
                 
-                // Kurva dan durasi yang sama dengan gerakan daftarnya (ala
-                // BitChord), jadi redupnya baris dan naiknya daftar terbaca
-                // sebagai satu gerakan, bukan dua yang kebetulan bareng.
-                val animatedAlpha by animateFloatAsState(
-                    targetAlpha,
-                    tween(400, easing = LyricsMotionEasing),
-                    label = "lyricsLineAlpha",
-                )
+                val animatedAlpha by animateFloatAsState(targetAlpha, tween(250), label = "lyricsLineAlpha")
                 val lineColor = expressiveAccent.copy(alpha = if (item.isBackground) focusedAlpha else animatedAlpha)
                 
                 val romanizedTextState by item.romanizedTextFlow.collectAsStateWithLifecycle()
@@ -281,7 +273,7 @@ internal fun LyricsLine(
                         mainText = mainText,
                         words = effectiveWords,
                         isActiveLine = isActiveLine,
-                        positionState = positionState,
+                        currentPositionState = currentPositionState,
                         lyricsOffset = lyricsOffset,
                         playerConnection = playerConnection,
                         lyricStyle = lyricStyle,
@@ -346,7 +338,7 @@ private fun WordLevelLyrics(
     mainText: String,
     words: List<WordTimestamp>,
     isActiveLine: Boolean,
-    positionState: State<Long>,
+    currentPositionState: Long,
     lyricsOffset: Long,
     playerConnection: PlayerConnection,
     lyricStyle: TextStyle,
@@ -369,7 +361,7 @@ private fun WordLevelLyrics(
         }
     }
     
-    var smoothPosition by remember { mutableLongStateOf(positionState.value + lyricsOffset) }
+    var smoothPosition by remember { mutableLongStateOf(currentPositionState + lyricsOffset) }
     
     LaunchedEffect(isActiveLine) {
         if (isActiveLine) {
@@ -390,13 +382,9 @@ private fun WordLevelLyrics(
         }
     }
     
-    // Baris tidak aktif tidak butuh posisi live: warnanya statis
-    // (sudah dinyanyikan / belum). Cukup sinkron sekali pas status
-    // aktifnya berubah — sebelumnya effect ini restart tiap frame
-    // di semua baris dekat aktif.
-    LaunchedEffect(isActiveLine) {
+    LaunchedEffect(isActiveLine, currentPositionState) {
         if (!isActiveLine) {
-            smoothPosition = positionState.value + lyricsOffset
+            smoothPosition = currentPositionState + lyricsOffset
         }
     }
 
