@@ -191,7 +191,15 @@ fun BottomSheetMenu(
         sheetState = sheetState,
         // Kaca gelapnya digambar di konten (gradient + tepian), container
         // sheet-nya transparan supaya gradient-nya yang kelihatan.
-        containerColor = Color.Transparent,
+        // Bukan transparan: jendela sheet meluas sampai area navigation
+        // bar di bawah konten; kalau container transparan, latar belakang
+        // nembus jadi strip kosong di paling bawah pas sheet ditarik penuh.
+        containerColor =
+            if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {
+                Color(0xFF12141C)
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
         contentColor = MaterialTheme.colorScheme.onSurface,
         dragHandle = {
             Box(
