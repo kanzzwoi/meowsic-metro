@@ -210,6 +210,7 @@ import com.metrolist.music.ui.component.AppNavigationBar
 import com.metrolist.music.ui.component.AppNavigationRail
 import com.metrolist.music.ui.component.BottomSheetMenu
 import com.metrolist.music.ui.component.BottomSheetPage
+import com.metrolist.music.ui.component.BottomSheetPageState
 import com.metrolist.music.ui.component.LocalBottomSheetPageState
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.MenuState
@@ -1263,6 +1264,9 @@ class MainActivity : FragmentActivity() {
                     // instance global, jadi menu yang kebuka ikut nyantol pas
                     // app dibuka lagi dari recent (proses masih hidup).
                     LocalMenuState provides remember { MenuState() },
+                    // Halaman sheet (mis. Tambah ke playlist) kelasnya sama:
+                    // default-nya instance global, jadi ikut nyantol juga.
+                    LocalBottomSheetPageState provides remember { BottomSheetPageState() },
                 ) {
                     if (showChangelog.value) {
                         ChangelogScreen(onDismiss = { showChangelog.value = false })
