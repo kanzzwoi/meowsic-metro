@@ -449,7 +449,11 @@ fun ThemeControls(
                 rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
                     if (res.resultCode == android.app.Activity.RESULT_OK) {
                         res.data?.let { UCrop.getOutput(it) }?.let {
-                            val newName = pendingCustomWallpaperName
+                            val croppedName = pendingCustomWallpaperName
+                            // Kompres jadi WebP maks 3 MB biar ringan.
+                            val newName = croppedName?.let {
+                                com.metrolist.music.constants.compressWallpaperToWebp(context, it)
+                            }
                             if (newName != null) {
                                 // Hapus file lama biar tidak menumpuk.
                                 if (newName != customWallpaperName) {

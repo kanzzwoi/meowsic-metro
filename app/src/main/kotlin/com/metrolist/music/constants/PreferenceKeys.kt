@@ -782,3 +782,62 @@ val CountryCodeToName =
         "YE" to "Yemen",
         "ZW" to "Zimbabwe",
     )
+
+/**
+ * Cermin sinkron pilihan wallpaper di SharedPreferences. DataStore itu async:
+ * frame pertama selalu default "blue", baru berubah pas bacaan selesai —
+ * itu yang bikin wallpaper default muncul sebentar pas masuk apk. Cermin ini
+ * dibaca sinkron buat nilai awal, jadi frame pertama langsung benar.
+ */
+object WallpaperMirror {
+    private const val PREFS = "wallpaper_mirror"
+    fun read(context: android.content.Context): Pair<String, String> {
+        val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        return (prefs.getString("style", "blue") ?: "blue") to
+            (prefs.getString("file", CustomWallpaperFileName) ?: CustomWallpaperFileName)
+    }
+    fun write(context: android.content.Context, style: String, file: String) {
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .edit().putString("style", style).putString("file", file).apply()
+    }
+}
+
+/**
+ * Kompres wallpaper kustom jadi WebP maksimal 3 MB: turunkan kualitas
+ * bertahap, kalau masih lewat, kecilkan dimensinya. Balikin nama file baru,
+ * atau nama lama kalau gagal.
+ */
+fun compressWallpaperToWebp(context: android.content.Context, fileName: String): String {
+    val src = java.io.File(context.filesDir, fileName)
+    if (!src.exists()) return fileName
+    val bitmap = android.graphics.BitmapFactory.decodeFile(src.absolutePath) ?: return fileName
+    val maxBytes = 3L * 1024 * 1024
+    var current = bitmap
+    var quality = 85
+    while (true) {
+        val outName = fileName.substringBeforeLast('.') + ".webp"
+        val out = java.io.File(context.filesDir, outName)
+        val format =
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                android.graphics.Bitmap.CompressFormat.WEBP_LOSSY
+            } else {
+                @Suppress("DEPRECATION") android.graphics.Bitmap.CompressFormat.WEBP
+            }
+        out.outputStream().use { current.compress(format, quality, it) }
+        if (out.length() <= maxBytes) {
+            if (out.absolutePath != src.absolutePath) src.delete()
+            return outName
+        }
+        if (quality > 40) {
+            quality -= 15
+        } else {
+            val scaled = android.graphics.Bitmap.createScaledBitmap(
+                current, (current.width * 0.8f).toInt().coerceAtLeast(1),
+                (current.height * 0.8f).toInt().coerceAtLeast(1), true,
+            )
+            if (scaled == current) return outName
+            current = scaled
+            quality = 70
+        }
+    }
+}

@@ -141,6 +141,7 @@ import com.metrolist.music.constants.AppBarHeight
 import com.metrolist.music.constants.AppLanguageKey
 import com.metrolist.music.constants.CheckForUpdatesKey
 import com.metrolist.music.constants.CustomWallpaperFileKey
+import com.metrolist.music.constants.WallpaperMirror
 import com.metrolist.music.constants.CustomWallpaperFileName
 import com.metrolist.music.constants.WallpaperBlurKey
 import com.metrolist.music.constants.WallpaperDimKey
@@ -817,7 +818,8 @@ class MainActivity : FragmentActivity() {
             }
         }
         // Wallpaper latar: biru (default), pink, merah, ungu, hitam pekat.
-        val wallpaperStylePref by rememberPreference(WallpaperStyleKey, defaultValue = "blue")
+        val wallpaperMirror = remember { WallpaperMirror.read(this@MainActivity) }
+        val wallpaperStylePref by rememberPreference(WallpaperStyleKey, defaultValue = wallpaperMirror.first)
         val wallpaperRes: Int? =
             when (wallpaperStylePref) {
                 "pink" -> R.drawable.meowsic_background_pink
@@ -828,7 +830,10 @@ class MainActivity : FragmentActivity() {
                 "custom" -> R.drawable.meowsic_background
                 else -> R.drawable.meowsic_background
             }
-        val customWallpaperName by rememberPreference(CustomWallpaperFileKey, defaultValue = CustomWallpaperFileName)
+        val customWallpaperName by rememberPreference(CustomWallpaperFileKey, defaultValue = wallpaperMirror.second)
+        LaunchedEffect(wallpaperStylePref, customWallpaperName) {
+            WallpaperMirror.write(this@MainActivity, wallpaperStylePref, customWallpaperName)
+        }
         val customWallpaperFile: File? =
             if (wallpaperStylePref == "custom") {
                 File(this@MainActivity.filesDir, customWallpaperName).takeIf { it.exists() }
