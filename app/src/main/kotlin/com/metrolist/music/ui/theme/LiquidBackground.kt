@@ -30,6 +30,7 @@ import com.metrolist.music.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -125,16 +126,22 @@ fun WallpaperImage(
         // Gambar tajam selalu digambar di bawah: jadi fallback selama
         // versi buramnya dihitung, dan satu-satunya gambar saat blur = 0.
         if (customWallpaperFile != null) {
-            AsyncImage(
-                model =
-                    ImageRequest.Builder(context)
-                        .data(customWallpaperFile)
-                        .memoryCacheKey("custom-wallpaper-${customWallpaperFile.lastModified()}")
-                        .build(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+            // Decode sinkron frame pertama: AsyncImage bikin gradient biru
+            // default kelihatan sekilas sebelum file selesai di-decode.
+            val bitmap =
+                remember(customWallpaperFile.absolutePath, customWallpaperFile.lastModified()) {
+                    runCatching {
+                        BitmapFactory.decodeFile(customWallpaperFile.absolutePath)?.asImageBitmap()
+                    }.getOrNull()
+                }
+            bitmap?.let {
+                Image(
+                    bitmap = it,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         } else if (wallpaperRes != null) {
             Image(
                 painter = painterResource(wallpaperRes),
