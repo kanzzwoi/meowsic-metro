@@ -43,8 +43,14 @@ object KnzApiService {
             .build()
     private val json = Json { ignoreUnknownKeys = true }
 
+    // PENTING: jangan sebut "lyrics"/"song" di prompt. Model di balik
+    // KNZAPI menolak menerjemahkan lirik lagu (copyright) lalu malah
+    // mendeskripsikan lagunya — itu error "returned a song description".
+    // Dites live 2026-12-13: prompt lama gagal 4/4 (seluruh lagu maupun
+    // potongan 10 baris), framing teks generik di bawah lolos 14/14
+    // termasuk 45 baris sekaligus dengan jumlah baris persis.
     private fun defaultSystemPrompt(lineCount: Int): String =
-        """You are a precise lyrics translation assistant. Your output must ALWAYS be a valid JSON object of the form {"lines": ["line1", "line2", "line3"]}.
+        """You are a translation engine. Your output must ALWAYS be a valid JSON object of the form {"lines": ["line1", "line2", "line3"]}.
 
 CRITICAL RULES:
 1. Output ONLY the JSON object: {"lines": ["line1", "line2", "line3"]}
@@ -53,7 +59,7 @@ CRITICAL RULES:
 4. Preserve empty lines as empty strings ""
 5. The "lines" array must contain EXACTLY $lineCount items
 6. If uncertain, provide best approximation but maintain line count
-7. NEVER describe, summarize, or discuss the song or its themes — translate the lyrics ONLY"""
+7. NEVER describe, summarize, or discuss the text — translate it ONLY"""
 
     private fun userPrompt(text: String, targetLanguage: String, mode: String): String {
         val lineCount = text.lines().size
@@ -96,19 +102,18 @@ Output MUST be a JSON object {"lines": [...]} with EXACTLY $lineCount strings in
             }
 
             else -> {
-                """Translate the following $lineCount lines to $targetLanguage.
+                """Translate each of these $lineCount text lines into $targetLanguage.
 
 IMPORTANT:
 - Provide natural, accurate translation
-- Maintain poetic flow and meaning
+- Maintain flow and meaning
 - Keep punctuation appropriate for target language
-- Preserve line-by-line structure exactly
-- For song lyrics, prioritize singability
+- Preserve line-by-line structure exactly, same order
 
 Input ($lineCount lines):
 $text
 
-Output MUST be a JSON object {"lines": [...]} with EXACTLY $lineCount strings."""
+Reply ONLY with a JSON object {"lines": [...]} containing exactly $lineCount strings, one translation per line."""
             }
         }
     }
@@ -171,7 +176,7 @@ Output MUST be a JSON object {"lines": [...]} with EXACTLY $lineCount strings.""
             List((expectedLineCount - lines.size).coerceAtLeast(0)) { "" }
     }
 
-    private suspend fun fetch(text: String, targetLanguage: String, mode: String, customSystemPrompt: String): Result<List<String>> =
+    private suspend fun fetch(text: String, targetLanguage: String, mode: String, customSystemPrompt: String, forceGeneric: Boolean = false): Result<List<String>> =
         withContext(Dispatchers.IO) {
             try {
                 val lineCount = text.lines().size
@@ -180,7 +185,8 @@ Output MUST be a JSON object {"lines": [...]} with EXACTLY $lineCount strings.""
                 // JSON di belakangnya, jadi format {"lines": [...]} tetap
                 // dijaga apa pun isi prompt custom-nya.
                 val systemPrompt =
-                    customSystemPrompt.takeIf(String::isNotBlank)?.replace("{lineCount}", lineCount.toString())
+                    (if (forceGeneric) "" else customSystemPrompt)
+                        .takeIf(String::isNotBlank)?.replace("{lineCount}", lineCount.toString())
                         ?.let { "$it\n\nAlways reply with ONLY a JSON object {\"lines\": [...]} containing exactly $lineCount strings, no other text." }
                         ?: defaultSystemPrompt(lineCount)
                 val url = BASE_URL +
@@ -247,8 +253,17 @@ Output MUST be a JSON object {"lines": [...]} with EXACTLY $lineCount strings.""
             if (text.isBlank()) return@withContext Result.failure(Exception("Input text is empty"))
             var attempt = 0
             var lastError: Exception? = null
+            var forceGeneric = false
             while (attempt < maxRetries) {
-                val result = fetch(text, targetLanguage, mode, customSystemPrompt)
+                val result = fetch(text, targetLanguage, mode, customSystemPrompt, forceGeneric)
+                // Model mendeskripsikan teksnya (biasanya karena prompt
+                // custom menyebut lirik/lagu): coba lagi sekali dengan
+                // framing generik bawaan, prompt custom diabaikan.
+                if (result.isFailure &&
+                    result.exceptionOrNull()?.message?.contains("song description") == true
+                ) {
+                    forceGeneric = true
+                }
                 if (result.isSuccess) return@withContext result
                 lastError = result.exceptionOrNull() as? Exception
                 attempt++
