@@ -31,6 +31,7 @@ import com.metrolist.music.constants.HideYoutubeShortsKey
 import com.metrolist.music.constants.InnerTubeCookieKey
 import com.metrolist.music.constants.QuickPicks
 import com.metrolist.music.constants.QuickPicksKey
+import com.metrolist.music.constants.UseLoginForBrowse
 import com.metrolist.music.constants.VisitorDataKey
 import com.metrolist.music.db.MusicDatabase
 import com.metrolist.music.db.entities.Album
@@ -634,7 +635,17 @@ class HomeViewModel @Inject constructor(
             if (result.isSuccess && result.getOrNull()?.sections?.isNotEmpty() == true) return result
             lastError = result.exceptionOrNull()
                 ?: IllegalStateException("Home page returned no sections")
-            if (attempt == 0 && continuation == null) refreshVisitorData()
+            // 401 = sesi login ditolak YouTube (cookie basi/rusak) padahal
+            // jaringan sehat: search tanpa login tetap jalan, home yang
+            // memakai login mati total. Matikan login untuk browse dan
+            // ulangi tanpa login supaya beranda pulih sendiri.
+            if (lastError?.message?.contains("401") == true && YouTube.useLoginForBrowse) {
+                PlaybackLog.log("home", "401 sesi login ditolak, ulangi home tanpa login")
+                YouTube.useLoginForBrowse = false
+                context.safeDataStoreEdit { it[UseLoginForBrowse] = false }
+            } else if (attempt == 0 && continuation == null) {
+                refreshVisitorData()
+            }
             Timber.w(lastError, "Home fetch attempt ${attempt + 1}/$maxAttempts failed")
             if (System.currentTimeMillis() - startedMs > 10_000L) {
                 return Result.failure(lastError ?: IllegalStateException("Home fetch failed"))
