@@ -2458,7 +2458,7 @@ fun HomeScreen(
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
-                                                    .height(ListItemHeight * quickPickRows),
+                                                    .height(ListItemHeight * 4),
                                         ) {
                                             items(
                                                 items = sectionSongs.distinctBy { it.id },
