@@ -310,6 +310,13 @@ class BackupRestoreViewModel @Inject constructor(
                                     prefs.remove(TidalUserIdKey)
                                     prefs.remove(AmazonMusicCookiesKey)
                                     prefs.remove(AmazonMusicHostKey)
+                                    // visitorData dari backup lama bisa basi/tidak cocok
+                                    // dengan sesi di perangkat ini dan meracuni search
+                                    // + playback (lagu resmi hilang, lagu error tidak
+                                    // jalan) padahal data segar normal. Buang selalu;
+                                    // App.kt mengambil yang baru saat start. Cookie
+                                    // login tetap dipertahankan.
+                                    prefs.remove(VisitorDataKey)
                                     if (clearAuthData) {
                                         prefs.remove(InnerTubeCookieKey)
                                         prefs.remove(VisitorDataKey)
