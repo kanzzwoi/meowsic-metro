@@ -57,8 +57,11 @@ internal fun IntervalIndicator(
             rowHeightPx.animateTo(1f, tween(200))
             alpha.animateTo(1f, tween(200))
         } else {
-            alpha.animateTo(0f, tween(200))
-            rowHeightPx.animateTo(0f, tween(200))
+            // Runtuh pelan: posisi lirik mengikuti tinggi terukur, jadi
+            // baris berikutnya naik halus menutup ruang, bukan melompat
+            // menyatu ke baris di atasnya.
+            alpha.animateTo(0f, tween(250))
+            rowHeightPx.animateTo(0f, tween(700))
         }
     }
 
