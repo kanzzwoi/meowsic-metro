@@ -804,6 +804,10 @@ class MainActivity : FragmentActivity() {
         val liquidBackgroundEnabled by rememberPreference(LiquidBackgroundKey, defaultValue = true)
         // State blur Haze buat nav bar kaca: sumber blur = wallpaper + isi layar.
         val hazeState = rememberHazeState()
+        // State blur khusus player: menu di atas full player harus mem-blur
+        // player saja. Kalau player ikut hazeState yang sama dengan
+        // wallpaper + NavHost, blur menu menembus dua lapis sampai home.
+        val playerHazeState = rememberHazeState()
         // Style blur top bar: SAMA kayak pil nav bar (blur beneran Haze).
         // Bar jadi kaca buram di atas wallpaper — ditempel ke background,
         // jadi konten yang di-scroll ke bawahnya cuma kelihatan blur,
@@ -1459,7 +1463,7 @@ class MainActivity : FragmentActivity() {
                                         BottomSheetPlayer(
                                             state = playerBottomSheetState,
                                             navController = navController,
-                                            modifier = Modifier.hazeSource(hazeState),
+                                            modifier = Modifier.hazeSource(playerHazeState),
                                             pureBlack = pureBlack,
                                         )
                                     }
@@ -1524,7 +1528,7 @@ class MainActivity : FragmentActivity() {
                                         BottomSheetPlayer(
                                             state = playerBottomSheetState,
                                             navController = navController,
-                                            modifier = Modifier.hazeSource(hazeState),
+                                            modifier = Modifier.hazeSource(playerHazeState),
                                             pureBlack = pureBlack,
                                         )
                                     }
@@ -1630,7 +1634,7 @@ class MainActivity : FragmentActivity() {
                     if (!isLoginRoute) {
                         BottomSheetMenu(
                             state = LocalMenuState.current,
-                            hazeState = hazeState,
+                            hazeState = if (playerBottomSheetState.isExpanded) playerHazeState else hazeState,
                         )
                     }
 
