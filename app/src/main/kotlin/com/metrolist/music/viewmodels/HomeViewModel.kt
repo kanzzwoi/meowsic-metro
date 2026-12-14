@@ -629,8 +629,12 @@ class HomeViewModel @Inject constructor(
             if (attempt > 0) delay(if (attempt == 1) 1000L else 2000L)
             val startedMs = System.currentTimeMillis()
             val result = YouTube.home(continuation)
-            if (result.isSuccess) return result
+            // Sukses tapi section kosong = beranda kosong (bug laporan user):
+            // perlakukan sebagai gagal supaya diulang, bukan ditampilkan.
+            if (result.isSuccess && result.getOrNull()?.sections?.isNotEmpty() == true) return result
             lastError = result.exceptionOrNull()
+                ?: IllegalStateException("Home page returned no sections")
+            if (attempt == 0 && continuation == null) refreshVisitorData()
             Timber.w(lastError, "Home fetch attempt ${attempt + 1}/$maxAttempts failed")
             if (System.currentTimeMillis() - startedMs > 10_000L) {
                 return Result.failure(lastError ?: IllegalStateException("Home fetch failed"))
