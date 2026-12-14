@@ -140,8 +140,6 @@ import com.metrolist.innertube.models.WatchEndpoint
 import com.metrolist.music.constants.AppBarHeight
 import com.metrolist.music.constants.AppLanguageKey
 import com.metrolist.music.constants.CheckForUpdatesKey
-import com.metrolist.music.constants.OnboardingDoneKey
-import com.metrolist.music.ui.screens.OnboardingScreen
 import com.metrolist.music.constants.CustomWallpaperFileKey
 import com.metrolist.music.constants.WallpaperMirror
 import com.metrolist.music.constants.CustomWallpaperFileName
@@ -619,11 +617,6 @@ class MainActivity : FragmentActivity() {
         // Default nyala supaya dialog update muncul; toggle-nya ada di
         // Pengaturan → Pembaruan.
         val checkForUpdates by rememberPreference(CheckForUpdatesKey, defaultValue = true)
-        val onboardingDone by rememberPreference(OnboardingDoneKey, defaultValue = false)
-        if (!onboardingDone) {
-            OnboardingScreen(onDone = {})
-            return
-        }
         LaunchedEffect(Unit) {
             com.metrolist.music.listentogether.RoomChatClient.refreshRemoteRelay(this@MainActivity)
         }
