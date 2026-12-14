@@ -310,19 +310,17 @@ class BackupRestoreViewModel @Inject constructor(
                                     prefs.remove(TidalUserIdKey)
                                     prefs.remove(AmazonMusicCookiesKey)
                                     prefs.remove(AmazonMusicHostKey)
-                                    // visitorData dari backup lama bisa basi/tidak cocok
-                                    // dengan sesi di perangkat ini dan meracuni search
-                                    // + playback (lagu resmi hilang, lagu error tidak
-                                    // jalan) padahal data segar normal. Buang selalu;
-                                    // App.kt mengambil yang baru saat start. Cookie
-                                    // login tetap dipertahankan.
+                                    // Sesi YouTube dari backup lama meracuni search +
+                                    // playback: lagu resmi hilang dari hasil search,
+                                    // lagu error tidak jalan, padahal backup tanpa
+                                    // akun Google dan data segar normal (terbukti
+                                    // 2026-12-14, membuang visitorData saja tidak
+                                    // cukup). Buang seluruh sesi hasil restore;
+                                    // pengguna login ulang sekali sesudahnya.
+                                    prefs.remove(InnerTubeCookieKey)
                                     prefs.remove(VisitorDataKey)
-                                    if (clearAuthData) {
-                                        prefs.remove(InnerTubeCookieKey)
-                                        prefs.remove(VisitorDataKey)
-                                        prefs.remove(DataSyncIdKey)
-                                        prefs.remove(InnerTubeAuthUserKey)
-                                    }
+                                    prefs.remove(DataSyncIdKey)
+                                    prefs.remove(InnerTubeAuthUserKey)
                                 }
                             }
 
