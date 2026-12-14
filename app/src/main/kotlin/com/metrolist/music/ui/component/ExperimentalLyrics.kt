@@ -14,6 +14,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -149,11 +150,24 @@ private const val LYRICS_PREVIEW_TIME = 8000L
 // selama jeda sunyi antara kata terakhir baris sekarang dan kata pertama
 // baris berikutnya (dibatasi 350-500ms), jadi daftar sudah bergerak
 // sebelum liriknya mulai. Animasi transisinya sendiri tetap yang lama.
-private const val LYRICS_SCROLL_LEAD_MIN_MS = 350L
-private const val LYRICS_SCROLL_LEAD_MAX_MS = 500L
+// Konstanta Metrolist (LyricsRetiming.kt): look-ahead 500ms + stagger
+// lead 160ms, durasi scroll maks 450ms, spring zeta dinamis 0.73-0.85
+// tergantung jarak antar baris.
+private const val LYRICS_SCROLL_LEAD_MIN_MS = 500L
+private const val LYRICS_SCROLL_LEAD_MAX_MS = 660L
 
 // Blur per jarak dari baris aktif, nilai BitChord persis.
 private val LYRICS_BLUR_FALLOFF_DP = floatArrayOf(0f, 1f, 1f, 1.7f, 2.4f)
+
+private fun lyricsSpringZeta(lines: List<LyricsEntry>, currentIndex: Int): Float {
+    val current = lines.getOrNull(currentIndex) ?: return 0.78f
+    val next = (currentIndex + 1 until lines.size)
+        .firstOrNull { !lines[it].isBackground }
+        ?.let { lines[it] } ?: return 0.78f
+    val gapMs = (next.time - current.time).coerceIn(0L, 2500L)
+    val t = gapMs / 2500f
+    return 0.85f + (0.73f - 0.85f) * t
+}
 
 private fun lyricsScrollLeadMs(lines: List<LyricsEntry>, positionMs: Long): Long {
     var current = -1
@@ -845,11 +859,19 @@ fun ExperimentalLyrics(
                         // jaraknya dari baris aktif — baris dekat jangkar jalan
                         // duluan dan menabrak baris di atasnya yang belum jalan,
                         // jadi pas pindah lirik teksnya kelihatan numpuk.
+                        // Transisi ala Metrolist: spring (bukan tween 750ms)
+                        // dengan zeta dinamis dari jarak ke baris berikutnya,
+                        // supaya geraknya organik dan selesai sebelum baris
+                        // berikutnya dinyanyikan.
                         val animatedOffset by animateFloatAsState(
                             targetValue = if (isAutoScrollEnabled) targetOffset else frozenOffset.floatValue,
                             animationSpec = if (isInitialLayout || !isAutoScrollEnabled) snap()
                                             else {
-                                                tween(750, easing = FastOutSlowInEasing)
+                                                spring(
+                                                    dampingRatio = lyricsSpringZeta(lines, deferredCurrentLineIndex),
+                                                    stiffness = 200f,
+                                                    visibilityThreshold = 0.5f,
+                                                )
                                             },
                             label = "lyricOffset_$listIndex"
                         )
