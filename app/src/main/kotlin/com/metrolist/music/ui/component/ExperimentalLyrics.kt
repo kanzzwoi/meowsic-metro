@@ -550,14 +550,20 @@ fun ExperimentalLyrics(
 
     // Dipindah ke sini (dulu di atas, sebelum itemHeights dideklarasi) supaya
     // saat terjemahan dimatikan tinggi baris ikut direset.
-    LaunchedEffect(lines) {
+    // Key Unit, bukan lines: mematikan terjemahan mengubah lines, dan
+    // collector yang restart bisa melewatkan emit clear (SharedFlow tanpa
+    // replay) sehingga reset di bawah tidak pernah jalan.
+    val latestLines by rememberUpdatedState(lines)
+    LaunchedEffect(Unit) {
         LyricsTranslationHelper.clearTranslationsTrigger.collectLatest {
-            lines.forEach { it.translatedTextFlow.value = null }
+            latestLines.forEach { it.translatedTextFlow.value = null }
             // Ukur ulang tinggi baris: itemHeights menyimpan tinggi lama
             // (dengan terjemahan) dan posisi baris tidak menutup — ruang
-            // kosong bekas terjemahan tertinggal. Reset + nyalakan lagi
-            // auto-scroll supaya offset beku ikut posisi baru.
+            // kosong bekas terjemahan tertinggal. Reset tinggi, offset
+            // manual, dan nyalakan lagi auto-scroll supaya posisi baris
+            // dihitung ulang dari nol seperti keluar-masuk full player.
             itemHeights.clear()
+            userManualOffset = 0f
             isAutoScrollEnabled = true
         }
     }
