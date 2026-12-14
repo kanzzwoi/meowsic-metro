@@ -594,8 +594,8 @@ fun ExperimentalLyrics(
         // aktif (terukur, atau fallback kalau belum terukur).
         val activeItem = mergedLyricsList.getOrNull(activeListIndex)
         val activeHeightPx =
-            itemHeights[activeListIndex]?.toFloat()
-                ?: (if (activeItem is LyricsListItem.Indicator) indicatorHeightPx else lineHeightPx)
+            if (activeItem is LyricsListItem.Indicator) indicatorHeightPx
+            else itemHeights[activeListIndex]?.toFloat() ?: lineHeightPx
         val anchorY = if (lyricsThumbnailTop) {
             with(density) { 28.dp.toPx() }
         } else {
@@ -613,7 +613,7 @@ fun ExperimentalLyrics(
             var currentY = 0f
             for (i in activeListIndex - 1 downTo 0) {
                 val item = mergedLyricsList[i]
-                val height = itemHeights[i]?.toFloat() ?: (if (item is LyricsListItem.Indicator) indicatorHeightPx else lineHeightPx)
+                val height = if (item is LyricsListItem.Indicator) indicatorHeightPx else itemHeights[i]?.toFloat() ?: lineHeightPx
                 val noGap = (item as? LyricsListItem.Line)?.entry?.isBackground == true || item is LyricsListItem.Indicator
                 currentY -= (height + if (noGap) 0f else with(density) { LYRICS_ITEM_GAP_DP.toPx() })
                 map[i] = currentY
@@ -622,7 +622,7 @@ fun ExperimentalLyrics(
             for (i in activeListIndex until mergedLyricsList.size - 1) {
                 val currentItem = mergedLyricsList[i]
                 val nextItem = mergedLyricsList[i + 1]
-                val height = itemHeights[i]?.toFloat() ?: (if (currentItem is LyricsListItem.Indicator) indicatorHeightPx else lineHeightPx)
+                val height = if (currentItem is LyricsListItem.Indicator) indicatorHeightPx else itemHeights[i]?.toFloat() ?: lineHeightPx
                 val nextNoGap = (nextItem as? LyricsListItem.Line)?.entry?.isBackground == true || nextItem is LyricsListItem.Indicator
                 currentY += (height + if (nextNoGap) 0f else with(density) { LYRICS_ITEM_GAP_DP.toPx() })
                 map[i + 1] = currentY
@@ -635,12 +635,12 @@ fun ExperimentalLyrics(
             val totalBelow = (activeListIndex until mergedLyricsList.size - 1).sumOf { i ->
                 val currentItem = mergedLyricsList[i]
                 val nextItem = mergedLyricsList[i + 1]
-                val height = itemHeights[i]?.toFloat() ?: (if (currentItem is LyricsListItem.Indicator) indicatorHeightPx else constraintLineHeightPx)
+                val height = if (currentItem is LyricsListItem.Indicator) indicatorHeightPx else itemHeights[i]?.toFloat() ?: constraintLineHeightPx
                 val nextNoGap = (nextItem as? LyricsListItem.Line)?.entry?.isBackground == true || nextItem is LyricsListItem.Indicator
                 (height + if (nextNoGap) 0f else with(density) { LYRICS_ITEM_GAP_DP.toPx() }).toDouble()
             }.toFloat()
             val lastItem = mergedLyricsList.last()
-            val lastHeight = itemHeights[mergedLyricsList.size - 1]?.toFloat() ?: (if (lastItem is LyricsListItem.Indicator) indicatorHeightPx else constraintLineHeightPx)
+            val lastHeight = if (lastItem is LyricsListItem.Indicator) indicatorHeightPx else itemHeights[mergedLyricsList.size - 1]?.toFloat() ?: constraintLineHeightPx
             with(density) { 100.dp.toPx() } - anchorY - totalBelow - lastHeight
         }
 
@@ -648,7 +648,7 @@ fun ExperimentalLyrics(
             if (mergedLyricsList.isEmpty() || activeListIndex == -1) return@remember 0f
             val totalAbove = (0 until activeListIndex).sumOf { i ->
                 val item = mergedLyricsList[i]
-                val height = itemHeights[i]?.toFloat() ?: (if (item is LyricsListItem.Indicator) indicatorHeightPx else constraintLineHeightPx)
+                val height = if (item is LyricsListItem.Indicator) indicatorHeightPx else itemHeights[i]?.toFloat() ?: constraintLineHeightPx
                 val noGap = (item as? LyricsListItem.Line)?.entry?.isBackground == true || item is LyricsListItem.Indicator
                 (height + if (noGap) 0f else with(density) { LYRICS_ITEM_GAP_DP.toPx() }).toDouble()
             }.toFloat()
