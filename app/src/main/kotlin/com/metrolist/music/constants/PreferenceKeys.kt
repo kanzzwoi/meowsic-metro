@@ -209,6 +209,7 @@ val EnableGoogleCastKey = booleanPreferencesKey("enableGoogleCast")
 // Listen Together
 val ListenTogetherServerUrlKey = stringPreferencesKey("listenTogetherServerUrl")
 val ListenTogetherUsernameKey = stringPreferencesKey("listenTogetherUsername")
+val OnboardingDoneKey = booleanPreferencesKey("onboardingDone")
 val ChatRelayUrlKey = stringPreferencesKey("chatRelayUrl")
 val ChatUseFreeServiceKey = booleanPreferencesKey("chatUseFreeService")
 val ListenTogetherAvatarEmojiKey = stringPreferencesKey("listenTogetherAvatarEmoji")
