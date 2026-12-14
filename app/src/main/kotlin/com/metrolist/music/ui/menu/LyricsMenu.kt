@@ -111,7 +111,7 @@ fun LyricsMenu(
     val openRouterBaseUrl by rememberPreference(OpenRouterBaseUrlKey, OpenRouterDefaultBaseUrl)
     val openRouterModel by rememberPreference(OpenRouterModelKey, OpenRouterDefaultModel)
     val deeplFormality by rememberPreference(DeeplFormalityKey, "default")
-    var respectAgentPositioning by rememberPreference(RespectAgentPositioningKey, true)
+    var respectAgentPositioning by rememberPreference(RespectAgentPositioningKey, false)
     var showIntervalIndicator by rememberPreference(ShowIntervalIndicatorKey, true)
 
     val isKeylessProvider = aiProvider == "Google" || aiProvider == "DeepLFree" || aiProvider == "KNZAPI"
