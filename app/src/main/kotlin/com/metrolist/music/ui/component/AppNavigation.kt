@@ -389,6 +389,10 @@ private fun GlassNavBarContainer(
                     .height(pillHeight)
                     .shadow(elevation = 10.dp, shape = RoundedCornerShape(percent = 50), clip = false)
                     .clip(RoundedCornerShape(percent = 50))
+                    // Tint dasar selalu digambar di bawah blur: kalau sumber
+                    // blur lagi kosong (mis. habis dari rute login), pil
+                    // tidak jadi transparan total.
+                    .background(glassTint)
                     .then(
                         if (hazeState != null) {
                             // Blur beneran dari konten di belakang pil (wallpaper +
