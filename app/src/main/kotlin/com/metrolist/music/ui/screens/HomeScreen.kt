@@ -1066,7 +1066,7 @@ fun HomeScreen(
                 // Kalau aplikasi tidak punya data lokal (misalnya riwayat
                 // baru dihapus), rak YouTube ini yang menampilkan Quick Picks.
                 if (homePage?.sections?.getOrNull(i)?.title?.trim()
-                        .equals("Quick picks", ignoreCase = true) &&
+                        ?.let { it.equals("Quick picks", ignoreCase = true) || it.equals("Pilihan cepat", ignoreCase = true) } == true &&
                     quickPicks?.isNotEmpty() == true
                 ) {
                     return@forEach
@@ -1889,9 +1889,10 @@ fun HomeScreen(
                                 }
 
                                 item(key = "quick_picks_list") {
+                                    val quickPickRows = minOf(4, quickPicks.distinctBy { it.id }.size)
                                     LazyHorizontalGrid(
                                         state = quickPicksLazyGridState,
-                                        rows = GridCells.Fixed(4),
+                                        rows = GridCells.Fixed(quickPickRows),
                                         flingBehavior = rememberSnapFlingBehavior(quickPicksSnapLayoutInfoProvider),
                                         contentPadding =
                                             WindowInsets.systemBars
@@ -1900,7 +1901,7 @@ fun HomeScreen(
                                         modifier =
                                             Modifier
                                                 .fillMaxWidth()
-                                                .height(ListItemHeight * 4),
+                                                .height(ListItemHeight * quickPickRows),
                                         ) {
                                             items(
                                                 items = quickPicks.distinctBy { it.id },
@@ -2457,7 +2458,7 @@ fun HomeScreen(
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
-                                                    .height(ListItemHeight * 4),
+                                                    .height(ListItemHeight * quickPickRows),
                                         ) {
                                             items(
                                                 items = sectionSongs.distinctBy { it.id },
