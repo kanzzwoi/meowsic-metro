@@ -7,25 +7,18 @@ package com.metrolist.music.ui.screens
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Message
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,13 +40,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,7 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -83,7 +72,6 @@ import com.metrolist.music.constants.DataSyncIdKey
 import com.metrolist.music.constants.InnerTubeAuthUserKey
 import com.metrolist.music.constants.InnerTubeCookieKey
 import com.metrolist.music.constants.VisitorDataKey
-import com.metrolist.music.playlistimport.providers.isTrustedLoginUrl
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.reportException
@@ -112,53 +100,6 @@ private data class AuthData(
     val authUser: String,
 )
 
-private enum class LoginNavigationAction {
-    LOAD_IN_CURRENT_WEBVIEW,
-    LOAD_IN_MAIN_WEBVIEW,
-    BLOCK,
-}
-
-private fun loginNavigationAction(
-    url: String,
-    scheme: String?,
-    isPopup: Boolean,
-): LoginNavigationAction =
-    when {
-        isPopup && url.equals("about:blank", ignoreCase = true) -> {
-            LoginNavigationAction.LOAD_IN_CURRENT_WEBVIEW
-        }
-
-        scheme.equals("https", ignoreCase = true) && isTrustedLoginUrl(url, "https://music.youtube.com") -> {
-            if (isPopup) LoginNavigationAction.LOAD_IN_MAIN_WEBVIEW else LoginNavigationAction.LOAD_IN_CURRENT_WEBVIEW
-        }
-
-        else -> {
-            LoginNavigationAction.BLOCK
-        }
-    }
-
-@SuppressLint("SetJavaScriptEnabled")
-private fun WebSettings.configureForLogin(userAgent: String) {
-    javaScriptEnabled = true
-    domStorageEnabled = true
-    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-    allowFileAccess = false
-    allowContentAccess = false
-    setSupportZoom(true)
-    builtInZoomControls = true
-    displayZoomControls = false
-    cacheMode = WebSettings.LOAD_DEFAULT
-    setSupportMultipleWindows(true)
-    userAgentString = userAgent
-}
-
-private fun WebView.disposeLoginWebView() {
-    stopLoading()
-    removeJavascriptInterface("Android")
-    removeAllViews()
-    destroy()
-}
-
 @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -170,9 +111,6 @@ fun LoginScreen(
     val coroutineScope = rememberCoroutineScope()
     val jsInterface = remember { LoginJsInterface() }
     var loginStage by remember { mutableStateOf(LoginStage.Authenticating) }
-    var onYouTubeMusic by remember { mutableStateOf(false) }
-    val popupWebViews = remember { mutableSetOf<WebView>() }
-    val surfaceColor = MaterialTheme.colorScheme.surface
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var accounts by remember { mutableStateOf<List<YouTubeAccount>>(emptyList()) }
     var selectedAccount by remember { mutableStateOf<YouTubeAccount?>(null) }
@@ -327,13 +265,7 @@ fun LoginScreen(
         }
     }
 
-    fun onPageFinishedForLogin(
-        url: String?,
-        completeSignIn: Boolean = false,
-    ) {
-        val pageUri = url?.let(Uri::parse) ?: return
-        onYouTubeMusic = pageUri.scheme == "https" && pageUri.host == "music.youtube.com"
-        if (!onYouTubeMusic) return
+    fun handleAuthenticatedPage() {
         when (loginStage) {
             LoginStage.Authenticating,
             LoginStage.SwitchingAccount,
@@ -364,235 +296,95 @@ fun LoginScreen(
         }
     }
 
-    fun disposePopup(
-        parent: WebView,
-        popup: WebView,
+    Box(
+        modifier =
+            Modifier
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
+                .fillMaxSize(),
     ) {
-        parent.post {
-            if (popupWebViews.remove(popup)) popup.disposeLoginWebView()
-        }
-    }
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { webViewContext ->
+                WebView(webViewContext).apply {
+                    webViewClient =
+                        object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView,
+                                request: WebResourceRequest,
+                            ): Boolean {
+                                val scheme = request.url.scheme
+                                if (scheme == "http" || scheme == "https") return false
 
-    fun handlePopupNavigation(
-        parent: WebView,
-        popup: WebView,
-        url: String,
-        scheme: String?,
-    ): Boolean =
-        when (loginNavigationAction(url, scheme, isPopup = true)) {
-            LoginNavigationAction.LOAD_IN_CURRENT_WEBVIEW -> {
-                false
-            }
+                                if (scheme == "intent") {
+                                    runCatching {
+                                        Intent.parseUri(request.url.toString(), Intent.URI_INTENT_SCHEME)
+                                            .apply {
+                                                addCategory(Intent.CATEGORY_BROWSABLE)
+                                                component = null
+                                                selector = null
+                                            }.let(context::startActivity)
+                                    }
+                                }
+                                return true
+                            }
 
-            LoginNavigationAction.LOAD_IN_MAIN_WEBVIEW -> {
-                parent.loadUrl(url)
-                disposePopup(parent, popup)
-                true
-            }
-
-            LoginNavigationAction.BLOCK -> {
-                disposePopup(parent, popup)
-                true
-            }
-        }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            popupWebViews.toList().forEach(WebView::disposeLoginWebView)
-            popupWebViews.clear()
-            webViewRef?.disposeLoginWebView()
-        }
-    }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        stringResource(
-                            if (isSwitchingChannel) R.string.switch_youtube_channel else R.string.sign_in_to_youtube_music,
-                        ),
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
-                        )
-                    }
-                },
-                actions = {
-                    if (loginStage == LoginStage.Authenticating && onYouTubeMusic) {
-                        TextButton(
-                            onClick = { onPageFinishedForLogin(webViewRef?.url, completeSignIn = true) },
-                        ) {
-                            Text(stringResource(R.string.complete_sign_in))
+                            override fun onPageFinished(
+                                view: WebView,
+                                url: String?,
+                            ) {
+                                val pageUri = url?.let(Uri::parse)
+                                if (pageUri?.scheme == "https" && pageUri.host == "music.youtube.com") {
+                                    handleAuthenticatedPage()
+                                }
+                            }
                         }
+                    settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = true
+                        setSupportZoom(true)
+                        builtInZoomControls = true
+                        displayZoomControls = false
                     }
-                },
-                colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
-            )
-        },
-    ) { paddingValues ->
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(
-                        PaddingValues(
-                            top = paddingValues.calculateTopPadding(),
-                            bottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
-                        ),
-                    ),
-        ) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { webViewContext ->
-                    WebView(webViewContext).apply {
-                        setBackgroundColor(surfaceColor.toArgb())
-                        webViewRef = this
-                        webViewClient =
-                            object : WebViewClient() {
-                                override fun onPageFinished(
-                                    view: WebView,
-                                    url: String?,
-                                ) {
-                                    onPageFinishedForLogin(url)
-                                }
-
-                                override fun doUpdateVisitedHistory(
-                                    view: WebView,
-                                    url: String?,
-                                    isReload: Boolean,
-                                ) {
-                                    super.doUpdateVisitedHistory(view, url, isReload)
-                                    url?.let(Uri::parse)?.let {
-                                        onYouTubeMusic = it.scheme == "https" && it.host == "music.youtube.com"
-                                    }
-                                }
-
-                                override fun onReceivedError(
-                                    view: WebView,
-                                    request: WebResourceRequest?,
-                                    error: WebResourceError,
-                                ) {
-                                    super.onReceivedError(view, request, error)
-                                    Timber.tag("LoginScreen").e(
-                                        "WebView error: ${error.description} (${error.errorCode}) for ${request?.url?.host}",
-                                    )
-                                    if (request?.isForMainFrame != true) return
-                                    coroutineScope.launch {
-                                        errorMessage = context.getString(R.string.page_load_failed_with_error, error.description)
-                                    }
-                                }
-
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView,
-                                    request: WebResourceRequest,
-                                ): Boolean {
-                                    val scheme = request.url.scheme
-                                    if (scheme == "intent") {
-                                        runCatching {
-                                            Intent.parseUri(request.url.toString(), Intent.URI_INTENT_SCHEME)
-                                                .apply {
-                                                    addCategory(Intent.CATEGORY_BROWSABLE)
-                                                    component = null
-                                                    selector = null
-                                                }.let(context::startActivity)
-                                        }
-                                        return true
-                                    }
-                                    if (!request.isForMainFrame) return false
-                                    return handleNavigation(request.url)
-                                }
-
-                                private fun handleNavigation(uri: Uri): Boolean {
-                                    val action = loginNavigationAction(uri.toString(), uri.scheme, isPopup = false)
-                                    if (action == LoginNavigationAction.BLOCK) {
-                                        Timber.tag("LoginScreen").w("Blocked sign-in navigation to %s", uri.host)
-                                    }
-                                    return action != LoginNavigationAction.LOAD_IN_CURRENT_WEBVIEW
-                                }
-                            }
-                        settings.configureForLogin(WebSettings.getDefaultUserAgent(webViewContext))
-                        webChromeClient =
-                            object : WebChromeClient() {
-                                override fun onCreateWindow(
-                                    view: WebView,
-                                    isDialog: Boolean,
-                                    isUserGesture: Boolean,
-                                    resultMsg: Message,
-                                ): Boolean {
-                                    val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
-                                    val popup =
-                                        WebView(view.context).apply {
-                                            settings.configureForLogin(view.settings.userAgentString)
-                                            webViewClient =
-                                                object : WebViewClient() {
-                                                    override fun onPageStarted(
-                                                        popupView: WebView,
-                                                        url: String?,
-                                                        favicon: Bitmap?,
-                                                    ) {
-                                                        super.onPageStarted(popupView, url, favicon)
-                                                        url?.let {
-                                                            handlePopupNavigation(
-                                                                parent = view,
-                                                                popup = popupView,
-                                                                url = it,
-                                                                scheme = Uri.parse(it).scheme,
-                                                            )
-                                                        }
-                                                    }
-
-                                                    override fun shouldOverrideUrlLoading(
-                                                        popupView: WebView,
-                                                        request: WebResourceRequest,
-                                                    ): Boolean {
-                                                        if (!request.isForMainFrame) return false
-                                                        return handlePopupNavigation(
-                                                            parent = view,
-                                                            popup = popupView,
-                                                            url = request.url.toString(),
-                                                            scheme = request.url.scheme,
-                                                        )
-                                                    }
-                                                }
-                                        }
-                                    popupWebViews += popup
-                                    transport.webView = popup
-                                    resultMsg.sendToTarget()
-                                    return true
-                                }
-                            }
-                        addJavascriptInterface(jsInterface, "Android")
+                    addJavascriptInterface(jsInterface, "Android")
+                    webViewRef = this
+                    if (isSwitchingChannel) {
+                        restoreYouTubeCookies(YouTube.cookie)
+                    }
+                    loadUrl(
                         if (isSwitchingChannel) {
-                            restoreYouTubeCookies(YouTube.cookie)
-                        }
-                        loadUrl(
-                            if (isSwitchingChannel) {
-                                "https://music.youtube.com"
-                            } else {
-                                "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
-                            },
-                        )
-                    }
-                },
-            )
+                            "https://music.youtube.com"
+                        } else {
+                            "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
+                        },
+                    )
+                }
+            },
+        )
 
-            if (loginStage == LoginStage.CheckingAccounts ||
-                loginStage == LoginStage.Completing
-            ) {
-                CircularProgressIndicator(Modifier.align(Alignment.Center))
-            }
+        if (loginStage == LoginStage.CheckingAccounts || loginStage == LoginStage.Completing) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
+
+        TopAppBar(
+            title = {
+                Text(
+                    stringResource(
+                        if (isSwitchingChannel) R.string.switch_youtube_channel else R.string.login,
+                    ),
+                )
+            },
+            navigationIcon = {
+                IconButton(
+                    onClick = navController::navigateUp,
+                    onLongClick = navController::backToMain,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.arrow_back),
+                        contentDescription = null,
+                    )
+                }
+            },
+        )
     }
 
     if (loginStage == LoginStage.SelectingAccount) {
