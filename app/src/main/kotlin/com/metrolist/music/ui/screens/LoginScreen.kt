@@ -22,10 +22,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,7 +59,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -74,7 +71,6 @@ import coil3.compose.AsyncImage
 import com.metrolist.innertube.YouTube
 import com.metrolist.innertube.models.YouTubeAccount
 import com.metrolist.innertube.utils.parseCookieString
-import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.R
 import com.metrolist.music.constants.AccountChannelHandleKey
 import com.metrolist.music.constants.AccountEmailKey
@@ -83,7 +79,6 @@ import com.metrolist.music.constants.DataSyncIdKey
 import com.metrolist.music.constants.InnerTubeAuthUserKey
 import com.metrolist.music.constants.InnerTubeCookieKey
 import com.metrolist.music.constants.VisitorDataKey
-import com.metrolist.music.playlistimport.providers.isTrustedLoginUrl
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.reportException
@@ -128,7 +123,7 @@ private fun loginNavigationAction(
             LoginNavigationAction.LOAD_IN_CURRENT_WEBVIEW
         }
 
-        scheme.equals("https", ignoreCase = true) && isTrustedLoginUrl(url, "https://music.youtube.com") -> {
+        scheme.equals("https", ignoreCase = true) -> {
             if (isPopup) LoginNavigationAction.LOAD_IN_MAIN_WEBVIEW else LoginNavigationAction.LOAD_IN_CURRENT_WEBVIEW
         }
 
@@ -172,7 +167,6 @@ fun LoginScreen(
     var loginStage by remember { mutableStateOf(LoginStage.Authenticating) }
     var onYouTubeMusic by remember { mutableStateOf(false) }
     val popupWebViews = remember { mutableSetOf<WebView>() }
-    val surfaceColor = MaterialTheme.colorScheme.surface
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var accounts by remember { mutableStateOf<List<YouTubeAccount>>(emptyList()) }
     var selectedAccount by remember { mutableStateOf<YouTubeAccount?>(null) }
@@ -445,18 +439,12 @@ fun LoginScreen(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(
-                        PaddingValues(
-                            top = paddingValues.calculateTopPadding(),
-                            bottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding(),
-                        ),
-                    ),
+                    .padding(paddingValues),
         ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { webViewContext ->
                     WebView(webViewContext).apply {
-                        setBackgroundColor(surfaceColor.toArgb())
                         webViewRef = this
                         webViewClient =
                             object : WebViewClient() {

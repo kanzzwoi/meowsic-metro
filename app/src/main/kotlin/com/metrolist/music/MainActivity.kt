@@ -1013,6 +1013,12 @@ class MainActivity : FragmentActivity() {
                     derivedStateOf { navBackStackEntry?.destination?.route }
                 }
 
+                // Login WebView must not live inside Haze recording or under
+                // glass consumers: Haze cannot capture platform-view pixels
+                // stably, and the repeated capture reads as flicker over the
+                // sign-in page. Metrolist has no Haze around login at all.
+                val isLoginRoute = currentRoute == "login" || currentRoute == "switch_channel"
+
                 val inSearchScreen by remember {
                     derivedStateOf { currentRoute?.startsWith("search/") == true }
                 }
@@ -1447,7 +1453,7 @@ class MainActivity : FragmentActivity() {
                             // dan terdorong keluar layar.
                             val navBarTotalHeight = bottomInset + navPadding
 
-                            if (!showRail && currentRoute != "wrapped") {
+                            if (!showRail && currentRoute != "wrapped" && !isLoginRoute) {
                                 Box {
                                     if (activePlayerConnection != null) {
                                         BottomSheetPlayer(
@@ -1513,7 +1519,7 @@ class MainActivity : FragmentActivity() {
                                     )
                                 }
                             } else {
-                                if (currentRoute != "wrapped") {
+                                if (currentRoute != "wrapped" && !isLoginRoute) {
                                     if (activePlayerConnection != null) {
                                         BottomSheetPlayer(
                                             state = playerBottomSheetState,
@@ -1578,7 +1584,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                 }
 
-                            if (showRail && currentRoute != "wrapped") {
+                            if (showRail && currentRoute != "wrapped" && !isLoginRoute) {
                                 AppNavigationRail(
                                     navigationItems = navigationItems,
                                     currentRoute = currentRoute,
@@ -1588,7 +1594,7 @@ class MainActivity : FragmentActivity() {
                                     onHomeLongHold = { showAccountDialog = true },
                                 )
                             }
-                            Box(Modifier.weight(1f).hazeSource(hazeState)) {
+                            Box(Modifier.weight(1f).then(if (isLoginRoute) Modifier else Modifier.hazeSource(hazeState))) {
                                 // NavHost with animations (Material 3 Expressive style)
                                 NavHost(
                                     navController = navController,
@@ -1621,10 +1627,12 @@ class MainActivity : FragmentActivity() {
                         }
                     }
 
-                    BottomSheetMenu(
-                        state = LocalMenuState.current,
-                        hazeState = hazeState,
-                    )
+                    if (!isLoginRoute) {
+                        BottomSheetMenu(
+                            state = LocalMenuState.current,
+                            hazeState = hazeState,
+                        )
+                    }
 
                     BottomSheetPage(
                         state = LocalBottomSheetPageState.current,
