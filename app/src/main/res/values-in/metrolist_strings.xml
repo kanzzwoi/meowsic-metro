@@ -89,7 +89,7 @@
     <string name="show_downloaded_playlist">Tampilkan playlist Diunduh</string>
     <string name="show_top_playlist">Tampilkan playlist Teratas</string>
     <string name="show_cached_playlist">Tampilkan playlist Tersimpan</string>
-    <string name="yt_sync">Sinkronisasi otomatis dengan akun</string>
+    <string name="yt_sync">Sinkronisasi otomatis</string>
     <string name="more_content">Konten lainnya</string>
     <string name="proxy">Proksi</string>
     <string name="default_lib_chips">Ubah chip pustaka default</string>

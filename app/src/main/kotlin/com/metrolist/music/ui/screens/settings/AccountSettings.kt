@@ -124,7 +124,7 @@ private fun ProfileRowIcon(
 ) {
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(34.dp)
             .clip(CircleShape)
             .background(
                 if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
@@ -135,7 +135,7 @@ private fun ProfileRowIcon(
         Icon(
             painter = icon,
             contentDescription = null,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(18.dp),
             tint = if (enabled) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
         )
@@ -152,14 +152,14 @@ private fun ProfileRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
+            .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ProfileRowIcon(icon = icon)
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
@@ -171,7 +171,7 @@ private fun ProfileRow(
         Icon(
             painter = painterResource(R.drawable.navigate_next),
             contentDescription = null,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(18.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -189,12 +189,12 @@ private fun ProfileToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 14.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ProfileRowIcon(icon = icon, enabled = enabled)
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
@@ -258,32 +258,28 @@ fun AccountSettings(
     Column(
         modifier = Modifier
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(20.dp)
+            .padding(16.dp)
             .verticalScroll(rememberScrollState())
     ) {
-        // ---- header identitas: avatar, nama, email ----
-        Box(
+        // ---- header identitas ringkas: avatar kiri, nama+email, X kanan ----
+        Row(
             modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
+            run {
                 if (isLoggedIn && accountImageUrl != null) {
                     AsyncImage(
                         model = accountImageUrl,
                         contentDescription = null,
                         modifier = Modifier
-                            .size(72.dp)
+                            .size(52.dp)
                             .clip(CircleShape),
                         contentScale = ContentScale.Crop,
                     )
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(72.dp)
+                            .size(52.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
@@ -291,39 +287,37 @@ fun AccountSettings(
                         Icon(
                             painter = painterResource(R.drawable.ic_toolbar_account),
                             contentDescription = null,
-                            modifier = Modifier.size(36.dp),
+                            modifier = Modifier.size(26.dp),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (isLoggedIn) accountName.ifBlank { stringResource(R.string.account) }
                     else stringResource(id = R.string.app_name),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (isLoggedIn && accountEmail.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = accountEmail,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier.align(Alignment.TopEnd),
-            ) {
+            IconButton(onClick = onClose) {
                 Icon(painterResource(R.drawable.close), contentDescription = null)
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(14.dp))
 
         // Logout confirmation dialog
         if (showLogoutDialog) {
@@ -491,7 +485,7 @@ fun AccountSettings(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
         // ---- grup preferensi ----
         ProfileGroupCard {
@@ -523,7 +517,7 @@ fun AccountSettings(
             )
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
         // ---- grup lainnya ----
         ProfileGroupCard {
