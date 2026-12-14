@@ -178,6 +178,7 @@ val EnableSongCacheKey = booleanPreferencesKey("enableSongCache")
 
 val PauseListenHistoryKey = booleanPreferencesKey("pauseListenHistory")
 val PauseSearchHistoryKey = booleanPreferencesKey("pauseSearchHistory")
+val SearchWithoutLoginKey = booleanPreferencesKey("searchWithoutLogin")
 val RecentPlayedSearchSongsKey = stringPreferencesKey("recentPlayedSearchSongs")
 val DisableScreenshotKey = booleanPreferencesKey("disableScreenshot")
 

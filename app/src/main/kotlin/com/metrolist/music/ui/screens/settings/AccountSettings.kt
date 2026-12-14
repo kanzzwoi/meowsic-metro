@@ -72,6 +72,7 @@ import com.metrolist.music.constants.AccountNameKey
 import com.metrolist.music.constants.DataSyncIdKey
 import com.metrolist.music.constants.InnerTubeAuthUserKey
 import com.metrolist.music.constants.InnerTubeCookieKey
+import com.metrolist.music.constants.SearchWithoutLoginKey
 import com.metrolist.music.constants.UseLoginForBrowse
 import com.metrolist.music.constants.VisitorDataKey
 import com.metrolist.music.constants.YtmSyncKey
@@ -241,6 +242,7 @@ fun AccountSettings(
         "SAPISID" in parseCookieString(innerTubeCookie)
     }
     val (useLoginForBrowse, onUseLoginForBrowseChange) = rememberPreference(UseLoginForBrowse, true)
+    val (searchWithoutLogin, onSearchWithoutLoginChange) = rememberPreference(SearchWithoutLoginKey, true)
     val (ytmSync, onYtmSyncChange) = rememberPreference(YtmSyncKey, true)
 
     val homeViewModel: HomeViewModel = hiltViewModel()
@@ -502,6 +504,14 @@ fun AccountSettings(
                     YouTube.useLoginForBrowse = it
                     onUseLoginForBrowseChange(it)
                 },
+            )
+            ProfileDivider()
+            ProfileToggleRow(
+                icon = painterResource(R.drawable.cached),
+                label = stringResource(R.string.search_without_login),
+                checked = searchWithoutLogin,
+                enabled = isLoggedIn,
+                onCheckedChange = onSearchWithoutLoginChange,
             )
             ProfileDivider()
             ProfileToggleRow(
