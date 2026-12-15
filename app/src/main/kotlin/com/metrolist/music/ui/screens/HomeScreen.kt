@@ -696,6 +696,18 @@ fun HomeScreen(
     val savedPodcastShows by viewModel.savedPodcastShows.collectAsStateWithLifecycle()
     val episodesForLater by viewModel.episodesForLater.collectAsStateWithLifecycle()
 
+    // distinctBy di-remember: tanpa ini, tiap recompose Home (scroll,
+    // isPlaying berubah, metadata ganti) mengalokasi ulang list hasil
+    // dedupe untuk tiap shelf, padahal sumbernya belum berubah.
+    val quickPicksDistinct = remember(quickPicks) { quickPicks.distinctBy { it.id } }
+    val keepListeningDistinct = remember(keepListening) { keepListening.distinctBy { it.id } }
+    val accountPlaylistsDistinct =
+        remember(accountPlaylists) { accountPlaylists.distinctBy { it.id } }
+    val savedPodcastShowsDistinct =
+        remember(savedPodcastShows) { savedPodcastShows.distinctBy { it.id } }
+    val episodesForLaterDistinct =
+        remember(episodesForLater) { episodesForLater.distinctBy { it.id } }
+
     val isLoading: Boolean by viewModel.isLoading.collectAsStateWithLifecycle()
     val hasLoadedOnce: Boolean by viewModel.hasLoadedOnce.collectAsStateWithLifecycle()
     val isLoadingMore: Boolean by viewModel.isLoadingMore.collectAsStateWithLifecycle()
@@ -1327,7 +1339,7 @@ fun HomeScreen(
                                         .only(WindowInsetsSides.Horizontal)
                                         .asPaddingValues(),
                             ) {
-                                items(savedPodcastShows.distinctBy { it.id }, key = { "home_saved_podcast_${it.id}" }) { podcast ->
+                                items(savedPodcastShowsDistinct, key = { "home_saved_podcast_${it.id}" }) { podcast ->
                                     ytGridItem(podcast)
                                 }
                             }
@@ -1352,7 +1364,7 @@ fun HomeScreen(
                                         .only(WindowInsetsSides.Horizontal)
                                         .asPaddingValues(),
                             ) {
-                                items(episodesForLater.distinctBy { it.id }, key = { "home_episode_later_${it.id}" }) { episode ->
+                                items(episodesForLaterDistinct, key = { "home_episode_later_${it.id}" }) { episode ->
                                     ytGridItem(episode)
                                 }
                             }
@@ -1878,7 +1890,7 @@ fun HomeScreen(
                                                     playerConnection.playQueue(
                                                         ListQueue(
                                                             title = quickPicksTitle,
-                                                            items = quickPicks.distinctBy { it.id }.map { it.toMediaItem() },
+                                                            items = quickPicksDistinct.map { it.toMediaItem() },
                                                         ),
                                                     )
                                                 }
@@ -1889,7 +1901,7 @@ fun HomeScreen(
                                 }
 
                                 item(key = "quick_picks_list") {
-                                    val quickPickRows = minOf(4, quickPicks.distinctBy { it.id }.size)
+                                    val quickPickRows = minOf(4, quickPicksDistinct.size)
                                     LazyHorizontalGrid(
                                         state = quickPicksLazyGridState,
                                         rows = GridCells.Fixed(quickPickRows),
@@ -1904,7 +1916,7 @@ fun HomeScreen(
                                                 .height(ListItemHeight * quickPickRows),
                                         ) {
                                             items(
-                                                items = quickPicks.distinctBy { it.id },
+                                                items = quickPicksDistinct,
                                                 key = { "home_quickpick_${it.id}" },
                                             ) { originalSong ->
                                             // fetch song from database to keep updated
@@ -1989,7 +2001,7 @@ fun HomeScreen(
                                         contentPadding = PaddingValues(horizontal = 16.dp),
                                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                                     ) {
-                                        items(playlists) { item ->
+                                        items(playlists.distinctBy { it.playlist.id }, key = { "home_community_playlist_${it.playlist.id}" }) { item ->
                                             CommunityPlaylistCard(
                                                 item = item,
                                                 onClick = {
@@ -2119,7 +2131,7 @@ fun HomeScreen(
                                                     ) * rows,
                                                 ),
                                     ) {
-                                        items(keepListening.distinctBy { it.id }, key = { "home_keep_listening_${it.id}" }) {
+                                        items(keepListeningDistinct, key = { "home_keep_listening_${it.id}" }) {
                                             localGridItem(it)
                                         }
                                     }
@@ -2175,7 +2187,7 @@ fun HomeScreen(
                                                 .asPaddingValues(),
                                     ) {
                                         items(
-                                            items = accountPlaylists.distinctBy { it.id },
+                                            items = accountPlaylistsDistinct,
                                             key = { "home_account_playlist_${it.id}" },
                                         ) { item ->
                                             ytGridItem(item)

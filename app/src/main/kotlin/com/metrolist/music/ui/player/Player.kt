@@ -633,10 +633,17 @@ fun BottomSheetPlayer(
     var position by positionState
     var duration by durationState
 
+    // rememberUpdatedState supaya derivedStateOf membaca nilai cast
+    // terbaru; tanpa ini isCasting/castPosition tertangkap nilai awal
+    // selamanya. Posisi lokal tetap dibaca di dalam derivedStateOf,
+    // jadi update 10x/detik hanya me-recompose pembaca effectivePosition
+    // (slider + teks waktu), bukan seluruh player.
+    val isCastingState = rememberUpdatedState(isCasting)
+    val castPositionState = rememberUpdatedState(castPosition)
     val effectivePosition by remember {
         derivedStateOf {
-            if (isCasting) {
-                castPosition
+            if (isCastingState.value) {
+                castPositionState.value
             } else {
                 position
             }
