@@ -267,6 +267,18 @@ fun BottomSheetPlayer(
     // crossfade polos tanpa shared element kecil->besar.
     var lyricsExitTransition by remember { mutableStateOf(false) }
 
+    // Tahan pre-warm lirik selama crossfade keluar berjalan. Tanpa ini,
+    // pre-warm langsung compose InlineLyricsView kedua (tersembunyi) di
+    // frame yang sama saat lirik asli masih fade keluar, jadi transisi
+    // keluar membayar dua komposisi lirik sekaligus dan patah-patah.
+    var lyricsPrewarmHeld by remember { mutableStateOf(false) }
+    LaunchedEffect(lyricsPrewarmHeld) {
+        if (lyricsPrewarmHeld) {
+            delay(450)
+            lyricsPrewarmHeld = false
+        }
+    }
+
 
     var isFullScreen by rememberSaveable {
         mutableStateOf(false)
@@ -1254,13 +1266,14 @@ fun BottomSheetPlayer(
                 AnimatedVisibility(
                     visible = showInlineLyrics,
                     enter = expandHorizontally(clip = false) + fadeIn(),
-                    // Keluar lirik ala versi GitHub: thumbnail kecil
-                    // crossfade hilang, bukan menyusut/membesar.
-                    exit = if (lyricsExitTransition) {
-                        fadeOut()
-                    } else {
-                        shrinkHorizontally(clip = false) + fadeOut()
-                    },
+                    // Keluar lirik: lebar thumbnail kecil menyusut sambil
+                    // fade (ukuran baris judul ikut bergerak halus, seperti
+                    // AnimatedContent versi GitHub lama). Ini bukan shared
+                    // element kecil->besar: artwork besar crossfade polos
+                    // dan modifier shared-nya mati total saat keluar.
+                    // Fade saja tanpa menyusut bikin judul snap geser
+                    // setelah animasi selesai.
+                    exit = shrinkHorizontally(clip = false) + fadeOut(),
                     label = "ThumbnailAnimation",
                 ) {
                     val animatedVisibilityScope = this
@@ -2338,7 +2351,7 @@ fun BottomSheetPlayer(
                             // fillMaxSize: fillMaxSize di luar layout{}
                             // memaksa tingginya full layar dan mendorong
                             // judul + kontrol keluar layar (debug131).
-                            if (!showInlineLyrics && lyricsPrewarmed) {
+                            if (!showInlineLyrics && lyricsPrewarmed && !lyricsPrewarmHeld) {
                                 Box(
                                     modifier = Modifier
                                         .matchParentSize()
@@ -2414,6 +2427,9 @@ fun BottomSheetPlayer(
                         playerBackground = playerBackground,
                         onToggleLyrics = {
                             lyricsExitTransition = showInlineLyrics
+                            if (showInlineLyrics) {
+                                lyricsPrewarmHeld = true
+                            }
                             showInlineLyrics = !showInlineLyrics
                         },
                     )
