@@ -329,8 +329,10 @@ object LyricsTranslationHelper {
         latestTranslationSongId = songId.ifBlank { null }
         _status.value = TranslationStatus.Translating
 
-        // Clear existing translations to indicate re-translation
-        lyrics.forEach { it.translatedTextFlow.value = null }
+        // Terjemahan lama TIDAK dibersihkan di awal: kalau prosesnya gagal
+        // (offline, provider error, level terkunci), terjemahan yang sudah
+        // tampil + tersimpan harus tetap ada. Baris diganti hanya saat
+        // hasil baru benar-benar datang (cache/streaming/sukses).
 
         translationJob =
             translationScope.launch {
