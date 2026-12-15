@@ -17,15 +17,21 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -223,7 +229,7 @@ import com.metrolist.music.constants.SleepTimerFadeOutKey
 import com.metrolist.music.constants.SleepTimerStopAfterCurrentSongKey
 
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun BottomSheetPlayer(
     state: BottomSheetState,
@@ -1046,7 +1052,7 @@ fun BottomSheetPlayer(
     // bitmap bleed sudah dihitung sebelum tombol ditekan — bukan saat
     // ditekan, yang bikin frame patah.
     val bleedAlpha by animateFloatAsState(
-        targetValue = if (isFullThumbnail) 1f else 0f,
+        targetValue = if (isFullThumbnail && !showInlineLyrics) 1f else 0f,
         animationSpec = tween(350),
         label = "bleedAlpha",
     )
@@ -1159,7 +1165,7 @@ fun BottomSheetPlayer(
                 // hilang mendadak. Background normal di atas tetap jadi
                 // lapisan bawah, jadi layar tidak pernah kosong selagi
                 // bleed dihitung.
-                if (!hidePlayerThumbnail && fullThumbnailUrl != null && !showInlineLyrics) {
+                if (!hidePlayerThumbnail && fullThumbnailUrl != null) {
                     Box(
                         modifier = Modifier.fillMaxSize().alpha(backgroundAlpha * bleedAlpha),
                     ) {
@@ -1191,6 +1197,24 @@ fun BottomSheetPlayer(
             )
         },
     ) {
+        // Shared element ala Metrolist: artwork besar dan thumbnail kecil di
+        // baris judul adalah elemen yang sama, jadi saat tombol lirik
+        // ditekan artwork mengecil sambil bergerak ke baris judul —
+        // ke bawah pada mode bawaan, ke atas pada mode thumbnail di atas,
+        // mengikuti posisi baris judulnya. Tanpa ini keduanya crossfade
+        // terpisah dan gerakannya terasa patah-patah.
+        SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+        val sharedTransitionScope = this
+        val albumArtBoundsTransform =
+            remember {
+                BoundsTransform { _, _ ->
+                    spring(
+                        stiffness = Spring.StiffnessMediumLow,
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                    )
+                }
+            }
+
         // Baris thumbnail + judul + tombol kanan. Dipakai di bawah
         // (bawaan) atau di atas lirik (mode thumbnail di atas).
         val titleRowContent: @Composable (MediaMetadata) -> Unit = { mediaMetadata ->
@@ -1202,45 +1226,65 @@ fun BottomSheetPlayer(
                         .fillMaxWidth()
                         .padding(horizontal = PlayerHorizontalPadding),
             ) {
-                AnimatedContent(
-                    targetState = showInlineLyrics,
+                AnimatedVisibility(
+                    visible = showInlineLyrics,
+                    enter = expandHorizontally(clip = false) + fadeIn(),
+                    exit = shrinkHorizontally(clip = false) + fadeOut(),
                     label = "ThumbnailAnimation",
-                ) { showLyrics ->
-                    if (showLyrics) {
-                        Row {
-                            if (hidePlayerThumbnail) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .size(if (isLandscape) 48.dp else 56.dp)
-                                            .clip(RoundedCornerShape(ThumbnailCornerRadius))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.small_icon),
-                                        contentDescription = null,
-                                        modifier =
-                                            Modifier
-                                                .size(32.dp),
-                                        tint = textButtonColor.copy(alpha = 0.7f),
-                                    )
-                                }
-                            } else {
-                                AsyncImage(
-                                    model = mediaMetadata.thumbnailUrl,
-                                    contentDescription = null,
-                                    contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
-                                    modifier =
-                                        Modifier
-                                            .size(if (isLandscape) 48.dp else 56.dp)
-                                            .clip(RoundedCornerShape(ThumbnailCornerRadius)),
+                ) {
+                    val animatedVisibilityScope = this
+                    // Mode thumbnail penuh: artwork besarnya adalah bleed
+                    // background, bukan kotak, jadi tidak ada pasangan
+                    // shared element — thumbnail kecil cukup fade biasa
+                    // (sama seperti Metrolist).
+                    val smallArtworkSharedModifier =
+                        if (isFullThumbnail) {
+                            Modifier
+                        } else {
+                            with(sharedTransitionScope) {
+                                Modifier.sharedElement(
+                                    sharedContentState =
+                                        rememberSharedContentState("player_album_art"),
+                                    animatedVisibilityScope = animatedVisibilityScope,
+                                    boundsTransform = albumArtBoundsTransform,
+                                    clipInOverlayDuringTransition =
+                                        OverlayClip(
+                                            RoundedCornerShape(ThumbnailCornerRadius),
+                                        ),
                                 )
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
                         }
-                    } else {
-                        Spacer(modifier = Modifier.width(0.dp))
+                    Row {
+                        if (hidePlayerThumbnail) {
+                            Box(
+                                modifier =
+                                    smallArtworkSharedModifier
+                                        .size(if (isLandscape) 48.dp else 56.dp)
+                                        .clip(RoundedCornerShape(ThumbnailCornerRadius))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.small_icon),
+                                    contentDescription = null,
+                                    modifier =
+                                        Modifier
+                                            .size(32.dp),
+                                    tint = textButtonColor.copy(alpha = 0.7f),
+                                )
+                            }
+                        } else {
+                            AsyncImage(
+                                model = mediaMetadata.thumbnailUrl,
+                                contentDescription = null,
+                                contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
+                                modifier =
+                                    smallArtworkSharedModifier
+                                        .size(if (isLandscape) 48.dp else 56.dp)
+                                        .clip(RoundedCornerShape(ThumbnailCornerRadius)),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
                     }
                 }
                 Column(
@@ -1405,7 +1449,7 @@ fun BottomSheetPlayer(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AnimatedContent(targetState = showInlineLyrics, label = "ExpandLyricsButton") { showLyrics ->
+                        AnimatedContent(targetState = showInlineLyrics, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "ExpandLyricsButton") { showLyrics ->
                             if (showLyrics) {
                                 Box(
                                     modifier =
@@ -1466,7 +1510,7 @@ fun BottomSheetPlayer(
                         }
                     }
                 } else {
-                    AnimatedContent(targetState = showInlineLyrics, label = "ShareButton") { showLyrics ->
+                    AnimatedContent(targetState = showInlineLyrics, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "ShareButton") { showLyrics ->
                         if (showLyrics) {
                             Box(
                                 modifier =
@@ -1521,7 +1565,7 @@ fun BottomSheetPlayer(
 
                     Spacer(modifier = Modifier.size(12.dp))
 
-                    AnimatedContent(targetState = showInlineLyrics, label = "LikeButton") { showLyrics ->
+                    AnimatedContent(targetState = showInlineLyrics, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "LikeButton") { showLyrics ->
                         if (showLyrics) {
                             val currentLyrics by playerConnection.currentLyrics.collectAsStateWithLifecycle(initialValue = null)
                             Box(
@@ -2071,11 +2115,16 @@ fun BottomSheetPlayer(
                             AnimatedContent(
                                 targetState = showInlineLyrics,
                                 label = "Lyrics",
-                                // Ala v14 (PlayerLayout.kt): crossfade polos di
-                                // wadah ukuran tetap — tanpa scale. Scale
-                                // me-raster ulang konten lirik yang berat di
-                                // tiap frame transisi, itu yang bikin patah.
-                                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                // Ala Metrolist: lirik fade masuk 400ms
+                                // dengan jeda 90ms (artwork mengecil duluan
+                                // lewat shared element), artwork fade
+                                // keluar 400ms — tanpa scale, yang
+                                // me-raster ulang konten lirik berat tiap
+                                // frame dan bikin patah.
+                                transitionSpec = {
+                                    fadeIn(animationSpec = tween(400, delayMillis = 90))
+                                        .togetherWith(fadeOut(animationSpec = tween(400)))
+                                },
                             ) { showLyrics ->
                                 if (showLyrics) {
                                     InlineLyricsView(
@@ -2084,8 +2133,22 @@ fun BottomSheetPlayer(
                                         positionProvider = { effectivePosition },
                                     )
                                 } else {
+                                    val animatedVisibilityScope = this
                                     Thumbnail(
                                         sliderPositionProvider = sliderPositionProvider,
+                                        artworkSharedModifier =
+                                            with(sharedTransitionScope) {
+                                                Modifier.sharedElement(
+                                                    sharedContentState =
+                                                        rememberSharedContentState("player_album_art"),
+                                                    animatedVisibilityScope = animatedVisibilityScope,
+                                                    boundsTransform = albumArtBoundsTransform,
+                                                    clipInOverlayDuringTransition =
+                                                        OverlayClip(
+                                                            RoundedCornerShape(ThumbnailCornerRadius * 2),
+                                                        ),
+                                                )
+                                            },
                                         modifier = Modifier.animateContentSize(),
                                         isPlayerExpanded = isExpandedProvider,
                                         isLandscape = true,
@@ -2175,11 +2238,17 @@ fun BottomSheetPlayer(
                         AnimatedContent(
                             targetState = showInlineLyrics,
                             label = "Lyrics",
-                            // Ala v14 (PlayerLayout.kt): crossfade polos di
-                            // wadah ukuran tetap — tanpa scale. Scale
-                            // me-raster ulang konten lirik yang berat di
-                            // tiap frame transisi, itu yang bikin patah.
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            // Ala Metrolist: lirik fade masuk 400ms
+                            // dengan jeda 90ms (artwork mengecil duluan
+                            // lewat shared element ke baris judul —
+                            // bawah, atau atas pada mode thumbnail di
+                            // atas), artwork fade keluar 400ms. Tanpa
+                            // scale: scale me-raster ulang konten lirik
+                            // berat tiap frame dan bikin patah.
+                            transitionSpec = {
+                                fadeIn(animationSpec = tween(400, delayMillis = 90))
+                                    .togetherWith(fadeOut(animationSpec = tween(400)))
+                            },
                         ) { showLyrics ->
                             if (showLyrics) {
                                 InlineLyricsView(
@@ -2188,8 +2257,26 @@ fun BottomSheetPlayer(
                                     positionProvider = { effectivePosition },
                                 )
                             } else {
+                                val animatedVisibilityScope = this
                                 Thumbnail(
                                     sliderPositionProvider = sliderPositionProvider,
+                                    artworkSharedModifier =
+                                        if (isFullThumbnail) {
+                                            Modifier
+                                        } else {
+                                            with(sharedTransitionScope) {
+                                                Modifier.sharedElement(
+                                                    sharedContentState =
+                                                        rememberSharedContentState("player_album_art"),
+                                                    animatedVisibilityScope = animatedVisibilityScope,
+                                                    boundsTransform = albumArtBoundsTransform,
+                                                    clipInOverlayDuringTransition =
+                                                        OverlayClip(
+                                                            RoundedCornerShape(ThumbnailCornerRadius * 2),
+                                                        ),
+                                                )
+                                            }
+                                        },
                                     modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
                                     isPlayerExpanded = isExpandedProvider,
                                     isListenTogetherGuest = isListenTogetherGuest,
@@ -2262,6 +2349,7 @@ fun BottomSheetPlayer(
                     )
                 }
             }
+        }
         }
     }
 }

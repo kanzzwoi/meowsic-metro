@@ -33,7 +33,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -211,6 +211,10 @@ private fun getTextColor(playerBackground: PlayerBackgroundStyle): Color {
 fun Thumbnail(
     sliderPositionProvider: () -> Long?,
     modifier: Modifier = Modifier,
+    // Shared element artwork aktif (transisi ke thumbnail kecil di baris
+    // judul saat lirik dibuka); hanya dipasang ke item lagu yang sedang
+    // diputar, bukan ke tetangga carousel.
+    artworkSharedModifier: Modifier = Modifier,
     isPlayerExpanded: () -> Boolean = { true },
     isLandscape: Boolean = false,
     isListenTogetherGuest: Boolean = false,
@@ -408,12 +412,12 @@ fun Thumbnail(
                             Modifier.fillMaxSize()
                         }
                     ) {
-                        items(
+                        itemsIndexed(
                             items = mediaItems,
-                            key = { item -> 
+                            key = { _, item ->
                                 item.mediaId.ifEmpty { "unknown_${item.hashCode()}" }
                             }
-                        ) { item ->
+                        ) { index, item ->
                             ThumbnailItem(
                                 item = item,
                                 dimensions = dimensions,
@@ -432,7 +436,9 @@ fun Thumbnail(
                                 isLandscape = isLandscape,
                                 isListenTogetherGuest = isListenTogetherGuest,
                                 currentMediaId = mediaMetadata?.id,
-                                currentMediaThumbnail = mediaMetadata?.thumbnailUrl
+                                currentMediaThumbnail = mediaMetadata?.thumbnailUrl,
+                                artworkSharedModifier =
+                                    if (index == currentMediaIndex) artworkSharedModifier else Modifier,
                             )
                         }
                     }
@@ -609,6 +615,7 @@ private fun ThumbnailItem(
     isListenTogetherGuest: Boolean = false,
     currentMediaId: String? = null,
     currentMediaThumbnail: String? = null,
+    artworkSharedModifier: Modifier = Modifier,
     modifier: Modifier = Modifier,
 ) {
     val incrementalSeekSkipEnabled by rememberPreference(SeekExtraSeconds, defaultValue = false)
@@ -714,7 +721,7 @@ private fun ThumbnailItem(
             // background.
             if (!hidePlayerThumbnail && artworkAlpha > 0f) {
                 Box(
-                    modifier = Modifier.fillMaxSize().alpha(artworkAlpha),
+                    modifier = Modifier.fillMaxSize().then(artworkSharedModifier).alpha(artworkAlpha),
                 ) {
                     ThumbnailImage(
                         artworkUri = resolvedArtworkUri,
@@ -722,7 +729,9 @@ private fun ThumbnailItem(
                     )
                 }
             } else if (hidePlayerThumbnail && !isFullThumbnail) {
-                HiddenThumbnailPlaceholder(textBackgroundColor = textBackgroundColor)
+                Box(modifier = Modifier.fillMaxSize().then(artworkSharedModifier)) {
+                    HiddenThumbnailPlaceholder(textBackgroundColor = textBackgroundColor)
+                }
             }
 
             // Cast button at top-right corner of thumbnail
