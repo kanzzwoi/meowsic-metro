@@ -120,8 +120,12 @@ fun BlurBackground(
     // Origin menjaga putaran lanjut dari posisi terakhir saat resume
     // dari pause (v14 menyimpannya di globalLiquidRotationTimeMs).
     var rotationTimeMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(isPlaying) {
-        if (!isPlaying) return@LaunchedEffect
+    // Loop rotasi hanya untuk jalur animasi (full player, yang hanya
+    // ter-compose saat sheet tidak collapsed). Jalur statis mini player
+    // tidak membaca rotationTimeMs sama sekali, jadi loop-nya cuma
+    // membangunkan coroutine tiap ~66ms selamanya selama lagu diputar.
+    LaunchedEffect(isPlaying, animated) {
+        if (!isPlaying || !animated) return@LaunchedEffect
         val origin = withFrameMillis { it } - rotationTimeMs
         while (true) {
             delay(50)
