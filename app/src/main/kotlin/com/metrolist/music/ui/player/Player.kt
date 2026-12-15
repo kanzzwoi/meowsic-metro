@@ -1111,8 +1111,12 @@ fun BottomSheetPlayer(
                                     modifier = Modifier.fillMaxSize(),
                                     fadeIn = true,
                                     // Background animasi ala Metrolist v14.
+                                    // Rotasinya dibekukan selama lirik
+                                    // terbuka: render liquid full-screen
+                                    // tiap ~66ms berebut frame dengan
+                                    // transisi + animasi kata lirik.
                                     animated = true,
-                                    isPlaying = isPlaying,
+                                    isPlaying = isPlaying && !showInlineLyrics,
                                 )
                             }
                         }

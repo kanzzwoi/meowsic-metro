@@ -5,7 +5,6 @@
 
 package com.metrolist.music.ui.component
 
-import android.graphics.BlurMaskFilter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -41,14 +40,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
@@ -128,7 +124,10 @@ internal fun LyricsLine(
     bgVisible: Boolean,
     isSelected: Boolean,
     isSelectionModeActive: Boolean,
-    currentPositionState: Long,
+    // Provider, bukan nilai: nilai posisi berubah tiap frame dan akan
+    // me-recompose semua baris. Hanya baris aktif/background yang membaca.
+    currentPositionProvider: () -> Long,
+    pairedMainTime: Long? = null,
     lyricsOffset: Long,
     playerConnection: PlayerConnection,
     lyricsTextSize: Float,
@@ -273,7 +272,7 @@ internal fun LyricsLine(
                         mainText = mainText,
                         words = effectiveWords,
                         isActiveLine = isActiveLine,
-                        currentPositionState = currentPositionState,
+                        currentPositionProvider = currentPositionProvider,
                         lyricsOffset = lyricsOffset,
                         playerConnection = playerConnection,
                         lyricStyle = lyricStyle,
@@ -320,8 +319,11 @@ internal fun LyricsLine(
         }
 
         if (item.isBackground) {
+            val currentEffectivePosition = currentPositionProvider() + lyricsOffset
+            val effectiveBgVisible = bgVisible ||
+                (pairedMainTime != null && currentEffectivePosition >= pairedMainTime && currentEffectivePosition <= item.time)
             AnimatedVisibility(
-                visible = bgVisible,
+                visible = effectiveBgVisible,
                 enter = fadeIn(tween(durationMillis = 250, delayMillis = 100)),
                 exit = fadeOut(tween(250))
             ) {
@@ -338,7 +340,7 @@ private fun WordLevelLyrics(
     mainText: String,
     words: List<WordTimestamp>,
     isActiveLine: Boolean,
-    currentPositionState: Long,
+    currentPositionProvider: () -> Long,
     lyricsOffset: Long,
     playerConnection: PlayerConnection,
     lyricStyle: TextStyle,
@@ -355,13 +357,7 @@ private fun WordLevelLyrics(
 ) {
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    val glowPaint = remember {
-        android.graphics.Paint().apply {
-            isAntiAlias = true
-        }
-    }
-    
-    var smoothPosition by remember { mutableLongStateOf(currentPositionState + lyricsOffset) }
+    var smoothPosition by remember { mutableLongStateOf(currentPositionProvider() + lyricsOffset) }
     
     LaunchedEffect(isActiveLine) {
         if (isActiveLine) {
@@ -382,9 +378,12 @@ private fun WordLevelLyrics(
         }
     }
     
-    LaunchedEffect(isActiveLine, currentPositionState) {
+    // Baris tidak aktif: posisi cukup diset sekali saat jadi tidak aktif.
+    // Sebelumnya di-update tiap frame dari parent, jadi baris-baris dekat
+    // baris aktif ikut recompose terus-menerus.
+    LaunchedEffect(isActiveLine) {
         if (!isActiveLine) {
-            smoothPosition = currentPositionState + lyricsOffset
+            smoothPosition = currentPositionProvider() + lyricsOffset
         }
     }
 
@@ -548,7 +547,7 @@ private fun WordLevelLyrics(
             .height(with(density) { layoutResult.size.height.toDp() })
             .graphicsLayer(
                 clip = false,
-                compositingStrategy = CompositingStrategy.Offscreen,
+                compositingStrategy = CompositingStrategy.ModulateAlpha,
             )
         ) {
             if (mainText.isEmpty()) return@Canvas
@@ -790,14 +789,27 @@ private fun WordLevelLyrics(
                             val fadeFactor = (sungFactor * 5f).coerceIn(0f, 1f) * ((1f - sungFactor) * 8f).coerceIn(0f, 1f)
                             val impactFactor = (((impactRatio - 100f) / 250f).coerceIn(0f, 1f) * 0.6f + ((dur.toFloat() - 300f) / 1500f).coerceIn(0f, 1f) * 0.4f).coerceIn(0f, 1f) * fadeFactor
                             if (impactFactor > 0.01f) {
+                                // Glow tanpa BlurMaskFilter: mask filter
+                                // memaksa raster software tiap frame.
+                                // Gantinya teks yang sama digambar sedikit
+                                // lebih besar + alpha rendah (hardware),
+                                // hasilnya halo lembut yang mirip.
                                 val glowAlpha = (0.35f * impactFactor).coerceIn(0f, 0.4f)
-                                val baseGlowRadius = 12.dp.toPx() * impactFactor                                                                                    
-                                drawIntoCanvas { canvas ->
-                                    glowPaint.maskFilter = BlurMaskFilter(baseGlowRadius, BlurMaskFilter.Blur.NORMAL)
-                                    glowPaint.color = expressiveAccent.copy(alpha = glowAlpha).toArgb()
-                                    glowPaint.textSize = lyricStyle.fontSize.toPx()
-                                    glowPaint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-                                    canvas.nativeCanvas.drawText(letterLayouts[i].layoutInput.text.text, 0f, letterLayouts[i].firstBaseline, glowPaint)
+                                val glowScale = 1f + 0.18f * impactFactor
+                                withTransform({
+                                    scale(
+                                        glowScale,
+                                        glowScale,
+                                        pivot = Offset(
+                                            letterLayouts[i].size.width / 2f,
+                                            letterLayouts[i].size.height / 2f,
+                                        ),
+                                    )
+                                }) {
+                                    drawText(
+                                        letterLayouts[i],
+                                        color = expressiveAccent.copy(alpha = glowAlpha * 0.6f),
+                                    )
                                 }
                             }
                         }
@@ -810,11 +822,13 @@ private fun WordLevelLyrics(
                             if (sWL > 0f) {
                                 clipRect(left = 0f, top = 0f, right = sWL, bottom = charBounds.height) { drawText(letterLayouts[i], color = expressiveAccent) }
                             }
-                            for (j in 0 until 12) {
-                                val start = sWL + (j * eW / 12f)
-                                val end = (sWL + ((j + 1) * eW / 12f) + 0.5f).coerceAtMost(fXL)
+                            // 5 irisan gradasi cukup; 12 irisan = 12x
+                            // drawText ter-clip per huruf aktif per frame.
+                            for (j in 0 until 5) {
+                                val start = sWL + (j * eW / 5f)
+                                val end = (sWL + ((j + 1) * eW / 5f) + 0.5f).coerceAtMost(fXL)
                                 if (end > start) {
-                                    clipRect(left = start, top = 0f, right = end, bottom = charBounds.height) { drawText(letterLayouts[i], color = expressiveAccent.copy(alpha = 1f - (j + 0.5f) / 12f)) }
+                                    clipRect(left = start, top = 0f, right = end, bottom = charBounds.height) { drawText(letterLayouts[i], color = expressiveAccent.copy(alpha = 1f - (j + 0.5f) / 5f)) }
                                 }
                             }
                         }

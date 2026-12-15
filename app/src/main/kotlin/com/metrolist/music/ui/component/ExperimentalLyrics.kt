@@ -384,7 +384,13 @@ fun ExperimentalLyrics(
     var scrollTargetIndex by remember(lines) { mutableIntStateOf(liveLineAtOpen) }
     var previousScrollActiveIndices by remember { mutableStateOf(emptySet<Int>()) }
 
-    var currentPositionState by remember { mutableLongStateOf(0L) }
+    // Posisi dibaca lewat provider, bukan sebagai nilai: nilai posisi
+    // berubah tiap frame, dan membacanya di body composable ini membuat
+    // SELURUH daftar lirik recompose tiap frame (sumber patah-patah
+    // transisi kata). Provider hanya dibaca baris aktif/indikator.
+    val currentPositionStateObj = remember { mutableLongStateOf(0L) }
+    var currentPositionState by currentPositionStateObj
+    val currentPositionProvider = remember { { currentPositionStateObj.longValue } }
     var deferredCurrentLineIndex by remember(lines) { mutableIntStateOf(liveLineAtOpen.coerceAtLeast(0)) }
     var lastPreviewTime by rememberSaveable { mutableLongStateOf(0L) }
     var isSeeking by remember { mutableStateOf(false) }
@@ -845,9 +851,49 @@ fun ExperimentalLyrics(
                     }
             ) {
                 val lyricsOffsetVal = (currentSong?.song?.lyricsOffset ?: 0).toLong()
-                val currentEffectivePosition = currentPositionState + lyricsOffsetVal
+
+                // Hanya compose baris di jendela terlihat (+buffer 3/4
+                // layar di atas/bawah). Sebelumnya SEMUA baris lagu
+                // di-compose + diukur teksnya saat lirik dibuka dan ikut
+                // recompose tiap frame — itu yang bikin transisi masuk
+                // lirik sangat patah-patah. Tinggi baris yang sudah
+                // terukur tetap tersimpan di itemHeights, jadi scroll
+                // manual ke baris jauh tetap memakai tinggi asli.
+                // derivedStateOf: range hanya berubah saat scroll melewati
+                // batas baris, bukan tiap frame.
+                val visibleRange by remember(positions, anchorY, maxHeightPx, mergedLyricsList, activeListIndex) {
+                    derivedStateOf {
+                        if (mergedLyricsList.isEmpty()) {
+                            IntRange.EMPTY
+                        } else {
+                            val bufferPx = maxHeightPx * 0.75f
+                            var first = -1
+                            var last = -1
+                            for (i in mergedLyricsList.indices) {
+                                val target = anchorY +
+                                    (positions[i] ?: ((i - activeListIndex) * lineHeightPx)) +
+                                    userManualOffset
+                                if (target >= -bufferPx && target <= maxHeightPx + bufferPx) {
+                                    if (first == -1) first = i
+                                    last = i
+                                }
+                            }
+                            // Minimal ±14 dari baris aktif: layout awal
+                            // menunggu tinggi baris -8..+12 terukur, dan
+                            // di landscape jendela terlihat lebih sempit
+                            // dari itu — tanpa minimum ini penantiannya
+                            // tidak pernah selesai.
+                            val center = activeListIndex.coerceIn(0, mergedLyricsList.lastIndex)
+                            val rangeFirst = if (first == -1) center else minOf(first, center)
+                            val rangeLast = if (last == -1) center else maxOf(last, center)
+                            minOf(rangeFirst - 2, center - 14).coerceAtLeast(0)..
+                                maxOf(rangeLast + 2, center + 14).coerceAtMost(mergedLyricsList.lastIndex)
+                        }
+                    }
+                }
 
                 mergedLyricsList.forEachIndexed { listIndex, listItem ->
+                    if (listIndex !in visibleRange) return@forEachIndexed
                     key(listItem) {
                         val targetOffset = anchorY + positions.getOrDefault(listIndex, (listIndex - activeListIndex) * lineHeightPx)
                         val frozenOffset = remember { mutableFloatStateOf(targetOffset) }
@@ -865,7 +911,12 @@ fun ExperimentalLyrics(
                         // berikutnya dinyanyikan.
                         val animatedOffset by animateFloatAsState(
                             targetValue = if (isAutoScrollEnabled) targetOffset else frozenOffset.floatValue,
-                            animationSpec = if (isInitialLayout || !isAutoScrollEnabled) snap()
+                            // Baris jauh dari jangkar tidak perlu ikut
+                            // spring (di luar layar); snap saja supaya
+                            // tidak ada puluhan animasi jalan bareng.
+                            animationSpec = if (isInitialLayout || !isAutoScrollEnabled ||
+                                abs(listIndex - activeListIndex) > 14
+                            ) snap()
                                             else {
                                                 spring(
                                                     dampingRatio = lyricsSpringZeta(lines, deferredCurrentLineIndex),
@@ -880,30 +931,46 @@ fun ExperimentalLyrics(
                             is LyricsListItem.Line -> abs(listItem.index - deferredCurrentLineIndex)
                             is LyricsListItem.Indicator -> abs(listItem.afterLineIndex - deferredCurrentLineIndex)
                         }
-                        val blurRadius by animateDpAsState(
-                            targetValue = if (!lyricsBlur || !isAutoScrollEnabled || isSelectionModeActive || deferredCurrentLineIndex < 0 || blurDistance == 0) {
-                                0.dp
-                            } else {
-                                LYRICS_BLUR_FALLOFF_DP[minOf(blurDistance, 4)].dp
-                            },
-                            animationSpec = tween(400, easing = FastOutSlowInEasing),
-                            label = "lyricBlur_$listIndex"
-                        )
+                        // Blur hanya dianimasikan/dipasang kalau fiturnya
+                        // nyala; sebelumnya tiap baris punya animasi blur
+                        // + Modifier.blur(0.dp) walau blur mati.
+                        val blurRadius = if (lyricsBlur) {
+                            val animatedBlur by animateDpAsState(
+                                targetValue = if (!isAutoScrollEnabled || isSelectionModeActive || deferredCurrentLineIndex < 0 || blurDistance == 0) {
+                                    0.dp
+                                } else {
+                                    LYRICS_BLUR_FALLOFF_DP[minOf(blurDistance, 4)].dp
+                                },
+                                animationSpec = tween(400, easing = FastOutSlowInEasing),
+                                label = "lyricBlur_$listIndex"
+                            )
+                            animatedBlur
+                        } else {
+                            0.dp
+                        }
                         Box(
                             modifier = Modifier.fillMaxWidth().layout { m, c ->
                                 val p = m.measure(c.copy(maxHeight = Constraints.Infinity))
                                 layout(p.width, 0) { p.place(0, 0) }
                             }.offset { IntOffset(0, (animatedOffset + userManualOffset).roundToInt()) }
-                                .blur(blurRadius, BlurredEdgeTreatment.Unbounded)
+                                .then(
+                                    if (lyricsBlur && blurRadius > 0.dp) {
+                                        Modifier.blur(blurRadius, BlurredEdgeTreatment.Unbounded)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                         ) {
                             when (listItem) {
                                 is LyricsListItem.Indicator -> {
-                                    val visible =
-                                        isAutoScrollEnabled &&
-                                            currentEffectivePosition >= listItem.gapStartMs &&
-                                            currentEffectivePosition <= listItem.gapEndMs - 650L
-                                    IntervalIndicator(listItem.gapStartMs, listItem.gapEndMs - 650L, currentEffectivePosition, visible, expressiveAccent,
-                                        Modifier.fillMaxWidth().onSizeChanged { itemHeights[listIndex] = it.height }.padding(horizontal = 24.dp).wrapContentWidth(Alignment.CenterHorizontally))
+                                    IntervalIndicatorWithPosition(
+                                        item = listItem,
+                                        positionProvider = currentPositionProvider,
+                                        lyricsOffset = lyricsOffsetVal,
+                                        isAutoScrollEnabled = isAutoScrollEnabled,
+                                        color = expressiveAccent,
+                                        modifier = Modifier.fillMaxWidth().onSizeChanged { itemHeights[listIndex] = it.height }.padding(horizontal = 24.dp).wrapContentWidth(Alignment.CenterHorizontally),
+                                    )
                                 }
                                 is LyricsListItem.Line -> {
                                     val index = listItem.index
@@ -911,18 +978,15 @@ fun ExperimentalLyrics(
                                     val isActiveLine = activeLineIndices.contains(index)
                                     val pairedMainLineIndex = if (item.isBackground) (index - 1 downTo 0).firstOrNull { lines.getOrNull(it)?.isBackground == false } ?: -1 else -1
                                     
-                                    val isInGapWithMain = if (item.isBackground && pairedMainLineIndex != -1) {
-                                        val pairedMainLine = lines[pairedMainLineIndex]
-                                        currentEffectivePosition >= pairedMainLine.time && currentEffectivePosition <= item.time
-                                    } else false
-                                    
-                                    val bgVisible = item.isBackground && (activeLineIndices.contains(pairedMainLineIndex) || activeLineIndices.contains(index) || isInGapWithMain)
+                                    val bgVisible = item.isBackground && (activeLineIndices.contains(pairedMainLineIndex) || activeLineIndices.contains(index))
+                                    val pairedMainTime = if (pairedMainLineIndex != -1) lines[pairedMainLineIndex].time else null
                                     
                                     LyricsLine(
                                         index = index, item = item, isSynced = isSynced,
                                         isActiveLine = isActiveLine,
                                         bgVisible = bgVisible, isSelected = selectedIndices.contains(index),
-                                        isSelectionModeActive = isSelectionModeActive, currentPositionState = currentPositionState,
+                                        isSelectionModeActive = isSelectionModeActive, currentPositionProvider = currentPositionProvider,
+                                        pairedMainTime = pairedMainTime,
                                         lyricsOffset = (currentSong?.song?.lyricsOffset ?: 0).toLong(),
                                         playerConnection = playerConnection, lyricsTextSize = 36f, lyricsLineSpacing = 1.3f,
                                         expressiveAccent = expressiveAccent, lyricsTextPosition = lyricsTextPosition,
@@ -1070,4 +1134,34 @@ fun ExperimentalLyrics(
             }
         )
     }
+}
+
+
+/**
+ * Indikator jeda yang membaca posisi lewat provider di scope-nya sendiri,
+ * supaya update posisi per frame hanya me-recompose indikator ini, bukan
+ * seluruh daftar lirik.
+ */
+@Composable
+private fun IntervalIndicatorWithPosition(
+    item: LyricsListItem.Indicator,
+    positionProvider: () -> Long,
+    lyricsOffset: Long,
+    isAutoScrollEnabled: Boolean,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val currentEffectivePosition = positionProvider() + lyricsOffset
+    val visible =
+        isAutoScrollEnabled &&
+            currentEffectivePosition >= item.gapStartMs &&
+            currentEffectivePosition <= item.gapEndMs - 650L
+    IntervalIndicator(
+        item.gapStartMs,
+        item.gapEndMs - 650L,
+        currentEffectivePosition,
+        visible,
+        color,
+        modifier,
+    )
 }
