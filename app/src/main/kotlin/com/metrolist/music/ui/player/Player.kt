@@ -1098,7 +1098,11 @@ fun BottomSheetPlayer(
             }
         }
 
-    val backgroundAlpha = state.progress.coerceIn(0f, 1f)
+    // Alpha background dibaca di draw phase (graphicsLayer), BUKAN di
+    // scope komposisi ini: membaca state.progress di sini membuat
+    // SELURUH BottomSheetPlayer (semua collector, miniplayer, konten
+    // full player) recompose tiap frame animasi sheet — masuk, keluar,
+    // dan dismiss player semuanya patah-patah karenanya.
 
     // Crossfade bleed saat toggle thumbnail penuh: dipudarkan masuk/keluar
     // (bukan muncul/hilang langsung) supaya transisinya mulus seperti
@@ -1156,7 +1160,7 @@ fun BottomSheetPlayer(
                                 }
                             }
                         if (thumbnailUrl != null) {
-                            Box(modifier = Modifier.alpha(backgroundAlpha)) {
+                            Box(modifier = Modifier.graphicsLayer { alpha = state.progress.coerceIn(0f, 1f) }) {
                                 BlurBackground(
                                     thumbnailUrl = thumbnailUrl,
                                     songId = mediaMetadata?.id,
@@ -1203,7 +1207,7 @@ fun BottomSheetPlayer(
                             Box(
                                 Modifier
                                     .fillMaxSize()
-                                    .alpha(backgroundAlpha)
+                                    .graphicsLayer { alpha = state.progress.coerceIn(0f, 1f) }
                                     .background(Brush.verticalGradient(colorStops = gradientColorStops))
                                     .background(Color.Black.copy(alpha = 0.2f)),
                             )
@@ -1225,7 +1229,7 @@ fun BottomSheetPlayer(
                 // bleed dihitung.
                 if (!hidePlayerThumbnail && fullThumbnailUrl != null) {
                     Box(
-                        modifier = Modifier.fillMaxSize().alpha(backgroundAlpha * bleedAlpha),
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = state.progress.coerceIn(0f, 1f) * bleedAlpha },
                     ) {
                         FullscreenArtworkBleed(
                             url = fullThumbnailUrl,
