@@ -699,10 +699,11 @@ fun HomeScreen(
     // distinctBy di-remember: tanpa ini, tiap recompose Home (scroll,
     // isPlaying berubah, metadata ganti) mengalokasi ulang list hasil
     // dedupe untuk tiap shelf, padahal sumbernya belum berubah.
-    val quickPicksDistinct = remember(quickPicks) { quickPicks.distinctBy { it.id } }
-    val keepListeningDistinct = remember(keepListening) { keepListening.distinctBy { it.id } }
+    val quickPicksDistinct = remember(quickPicks) { quickPicks?.distinctBy { it.id } ?: emptyList() }
+    val keepListeningDistinct =
+        remember(keepListening) { keepListening?.distinctBy { it.id } ?: emptyList() }
     val accountPlaylistsDistinct =
-        remember(accountPlaylists) { accountPlaylists.distinctBy { it.id } }
+        remember(accountPlaylists) { accountPlaylists?.distinctBy { it.id } ?: emptyList() }
     val savedPodcastShowsDistinct =
         remember(savedPodcastShows) { savedPodcastShows.distinctBy { it.id } }
     val episodesForLaterDistinct =

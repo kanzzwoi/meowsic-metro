@@ -84,6 +84,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -908,6 +909,10 @@ class MainActivity : FragmentActivity() {
                 // di bawahnya punya latar solid sendiri yang menutupinya.
                 // Wallpaper selalu tampil (toggle "liquid glass" sudah tidak
                 // dipakai UI); hanya gambarnya yang mengikuti pilihan Tema.
+                // playerBottomSheetState baru dibuat di bawah (butuh
+                // bottomInset/navPadding/maxHeight), jadi status expanded
+                // dicerminkan ke state ini lewat snapshotFlow di sana.
+                var playerExpandedForHaze by remember { mutableStateOf(false) }
                 Box(
                     // Player terbuka penuh menutup wallpaper + NavHost
                     // sepenuhnya, dan menu di atas player mem-blur
@@ -918,7 +923,7 @@ class MainActivity : FragmentActivity() {
                     // selama animasi buka/tutup sumber tetap hidup dan
                     // blur pil nav/top bar tidak berubah tampilannya.
                     modifier =
-                        if (playerBottomSheetState.isExpanded) {
+                        if (playerExpandedForHaze) {
                             Modifier.fillMaxSize()
                         } else {
                             Modifier.fillMaxSize().hazeSource(hazeState)
@@ -1082,6 +1087,11 @@ class MainActivity : FragmentActivity() {
                                 MiniPlayerHeight,
                         expandedBound = maxHeight,
                     )
+
+                LaunchedEffect(playerBottomSheetState) {
+                    snapshotFlow { playerBottomSheetState.isExpanded }
+                        .collect { playerExpandedForHaze = it }
+                }
 
                 val playerReadyState =
                     playerConnection?.service?.isPlayerReady?.collectAsStateWithLifecycle()
