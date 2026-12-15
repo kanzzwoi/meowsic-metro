@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -57,6 +58,7 @@ import com.metrolist.music.constants.FloatingNavBarGap
 import com.metrolist.music.constants.NavigationBarHeight
 import com.metrolist.music.constants.SlimNavBarHeight
 import com.metrolist.music.ui.screens.Screens
+import com.metrolist.music.ui.theme.staticGlassBackground
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -172,6 +174,7 @@ fun AppNavigationBar(
     onHomeLongHold: (() -> Unit)? = null,
     glass: Boolean = false,
     hazeState: HazeState? = null,
+    staticGlassBitmap: ImageBitmap? = null,
 ) {
     val containerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer
     val contentColor = if (pureBlack) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
@@ -188,7 +191,7 @@ fun AppNavigationBar(
         // dan label tidak terdorong keluar area.
         verticalArrangement = Arrangement.Center,
     ) {
-        GlassNavBarContainer(glass = glass, pureBlack = pureBlack, slimNav = slimNav, hazeState = hazeState) {
+        GlassNavBarContainer(glass = glass, pureBlack = pureBlack, slimNav = slimNav, hazeState = hazeState, staticGlassBitmap = staticGlassBitmap) {
             // Isi pil dibangun manual (Row + item), BUKAN NavigationBar Material3.
             // NavigationBar punya tinggi minimum 80dp dan padding inset sendiri;
             // saat dipaksa muat di pil 58dp, ikonnya terpotong dan hanya label
@@ -316,6 +319,7 @@ private fun GlassNavBarContainer(
     pureBlack: Boolean,
     slimNav: Boolean,
     hazeState: HazeState? = null,
+    staticGlassBitmap: ImageBitmap? = null,
     content: @Composable () -> Unit,
 ) {
     if (!glass) {
@@ -354,8 +358,8 @@ private fun GlassNavBarContainer(
     // <=30 blurEnabled(true) memaksa RenderScript eksperimental yang
     // dihitung ulang tiap frame scroll (biaya terbesar di HP Android 10,
     // rasa 30fps di semua layar); di SDK 31 Haze me-recapture sumber
-    // pada setiap perubahan snapshot state. Di bawah 32 dipakai scrim
-    // fallback tint gelap yang sama kayak pil kaca sebelumnya.
+    // pada setiap perubahan snapshot state. Di bawah 32 dipakai bitmap
+    // wallpaper buram statis (StaticGlass.kt) dengan tint yang sama.
     // Radius/tint/alpha tidak diubah.
     val navHazeStyle = remember {
         HazeBlurStyle {
@@ -393,20 +397,37 @@ private fun GlassNavBarContainer(
                     .height(pillHeight)
                     .shadow(elevation = 10.dp, shape = RoundedCornerShape(percent = 50), clip = false)
                     .clip(RoundedCornerShape(percent = 50))
-                    // Tint dasar selalu digambar di bawah blur: kalau sumber
-                    // blur lagi kosong (mis. habis dari rute login), pil
-                    // tidak jadi transparan total.
-                    .background(glassTint)
                     .then(
-                        if (hazeState != null) {
-                            // Blur beneran dari konten di belakang pil (wallpaper +
-                            // isi layar, ditandai hazeSource di MainActivity).
-                            Modifier.hazeBlur(
-                                input = HazeInput.Sources(hazeState),
-                                style = navHazeStyle,
-                            )
+                        if (Build.VERSION.SDK_INT >= 32) {
+                            // Tint dasar selalu digambar di bawah blur: kalau
+                            // sumber blur lagi kosong (mis. habis dari rute
+                            // login), pil tidak jadi transparan total.
+                            Modifier
+                                .background(glassTint)
+                                .then(
+                                    if (hazeState != null) {
+                                        // Blur beneran dari konten di belakang pil
+                                        // (wallpaper + isi layar, ditandai
+                                        // hazeSource di MainActivity).
+                                        Modifier.hazeBlur(
+                                            input = HazeInput.Sources(hazeState),
+                                            style = navHazeStyle,
+                                        )
+                                    } else {
+                                        Modifier.background(glassTint)
+                                    },
+                                )
                         } else {
-                            Modifier.background(glassTint)
+                            // SDK < 32: bitmap wallpaper buram statis (bias
+                            // bawah, posisi pil), tint sama kayak style Haze.
+                            // Bitmap null (wallpaper hitam/belum jadi) jatuh
+                            // ke scrim fallback.
+                            Modifier.staticGlassBackground(
+                                bitmap = staticGlassBitmap,
+                                tint = Color(0xFF2A2E36).copy(alpha = 0.45f),
+                                fallbackTint = glassTint,
+                                verticalBias = 1f,
+                            )
                         },
                     )
                     .border(

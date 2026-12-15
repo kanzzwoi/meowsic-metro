@@ -225,7 +225,7 @@ private fun decodeCustomWallpaper(context: Context, file: File): Bitmap? {
 }
 
 /** Decode wallpaper jadi bitmap kecil (lebar maks 480) buat bahan blur. */
-private fun decodeWallpaperBitmap(
+internal fun decodeWallpaperBitmap(
     context: Context,
     @DrawableRes wallpaperRes: Int?,
     customWallpaperFile: File?,
