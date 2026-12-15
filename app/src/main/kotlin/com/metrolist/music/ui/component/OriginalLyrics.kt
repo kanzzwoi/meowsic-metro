@@ -439,7 +439,6 @@ fun OriginalLyrics(
                     database = database,
                     systemPrompt = aiSystemPrompt,
                     source = source,
-                    lyricsEntity = lyricsEntity,
                 )
             }
         }

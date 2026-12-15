@@ -324,7 +324,6 @@ object LyricsTranslationHelper {
         database: MusicDatabase? = null,
         systemPrompt: String = "",
         source: TranslationSource = TranslationSource.AI,
-        lyricsEntity: LyricsEntity? = null,
     ) {
         translationJob?.cancel()
         latestTranslationSongId = songId.ifBlank { null }
@@ -389,16 +388,14 @@ object LyricsTranslationHelper {
                         // overwrite them with a stale empty entity (e.g. after an untranslate race).
                         if (songId.isNotBlank() && database != null) {
                             try {
-                                val currentLyrics = database.lyrics(songId).first()
                                 // Lirik transient (YouTube Music/Subtitle)
-                                // tidak punya baris DB: simpan memakai
-                                // entity yang sedang tampil, kalau tidak
-                                // terjemahannya tidak pernah tersimpan.
-                                val baseLyrics = currentLyrics ?: lyricsEntity?.takeIf { it.id == songId }
-                                if (baseLyrics != null && baseLyrics.translatedLyrics.isNullOrBlank()) {
+                                // memang tidak disimpan (keputusan Kanz),
+                                // jadi terjemahannya juga tidak dipersist.
+                                val currentLyrics = database.lyrics(songId).first()
+                                if (currentLyrics != null && currentLyrics.translatedLyrics.isNullOrBlank()) {
                                     database.query {
                                         upsert(
-                                            baseLyrics.copy(
+                                            currentLyrics.copy(
                                                 translatedLyrics = cachedTranslations.joinToString("\n"),
                                                 translationLanguage = targetLanguage,
                                                 translationMode = mode,
@@ -578,11 +575,10 @@ object LyricsTranslationHelper {
                             if (songId.isNotBlank() && database != null) {
                                 try {
                                     val currentLyrics = database.lyrics(songId).first()
-                                    val baseLyrics = currentLyrics ?: lyricsEntity?.takeIf { it.id == songId }
-                                    if (baseLyrics != null) {
+                                    if (currentLyrics != null) {
                                         database.query {
                                             upsert(
-                                                baseLyrics.copy(
+                                                currentLyrics.copy(
                                                     translatedLyrics = translatedLines.joinToString("\n"),
                                                     translationLanguage = targetLanguage,
                                                     translationMode = mode,

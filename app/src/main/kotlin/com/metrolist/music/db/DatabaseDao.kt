@@ -789,9 +789,7 @@ interface DatabaseDao {
 
     // Bersihkan lirik lama dari provider kubu paling bawah (YouTube).
     // Hasil seperti itu hanya ditampilkan sementara, tidak disimpan.
-    // Baris yang sudah punya terjemahan jangan ikut terhapus: menghapusnya
-    // membuat terjemahan tersimpan hilang tiap app dibuka lagi.
-    @Query("DELETE FROM lyrics WHERE provider IN ('YouTube Music', 'YouTube Subtitle') AND (translatedLyrics IS NULL OR translatedLyrics = '')")
+    @Query("DELETE FROM lyrics WHERE provider IN ('YouTube Music', 'YouTube Subtitle')")
     suspend fun deleteLowTierLyrics()
 
     @Transaction

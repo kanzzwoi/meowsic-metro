@@ -358,7 +358,6 @@ fun ExperimentalLyrics(
                     database = database,
                     systemPrompt = aiSystemPrompt,
                     source = source,
-                    lyricsEntity = lyricsEntity,
                 )
             }
         }
