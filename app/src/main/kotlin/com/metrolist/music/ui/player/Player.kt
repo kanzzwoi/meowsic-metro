@@ -1165,12 +1165,12 @@ fun BottomSheetPlayer(
                                     modifier = Modifier.fillMaxSize(),
                                     fadeIn = true,
                                     // Background animasi ala Metrolist v14.
-                                    // Rotasinya dibekukan selama lirik
-                                    // terbuka: render liquid full-screen
-                                    // tiap ~66ms berebut frame dengan
-                                    // transisi + animasi kata lirik.
+                                    // Rotasi tetap jalan selama lirik
+                                    // terbuka (keputusan Kanz 2026-12-15,
+                                    // menghidupkan lagi setelah dibekukan
+                                    // di debug130).
                                     animated = true,
-                                    isPlaying = isPlaying && !showInlineLyrics,
+                                    isPlaying = isPlaying,
                                 )
                             }
                         }
