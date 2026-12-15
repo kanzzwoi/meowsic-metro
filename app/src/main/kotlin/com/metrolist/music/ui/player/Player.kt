@@ -426,7 +426,10 @@ fun BottomSheetPlayer(
     var lyricsPrewarmed by remember(mediaMetadata?.id) { mutableStateOf(false) }
     LaunchedEffect(state.isExpanded, mediaMetadata?.id, showInlineLyrics) {
         if (state.isExpanded && !showInlineLyrics && !lyricsPrewarmed) {
-            delay(900)
+            // 400ms (sama kayak pre-warm antrean): 900ms terlalu lama,
+            // tombol lirik yang diketuk cepat tetap membayar compose
+            // lirik pertama di tengah transisi shared element.
+            delay(400)
             lyricsPrewarmed = true
         }
     }
