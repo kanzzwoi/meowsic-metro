@@ -122,68 +122,106 @@ fun WallpaperImage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val sourceKey =
+        customWallpaperFile?.let { "${it.absolutePath}-${it.lastModified()}" }
+            ?: "res-$wallpaperRes"
+    // Bucket per 2 supaya geser slider tidak menghitung ulang tiap angka.
+    val blurBucket = (blur.coerceIn(0, 100) / 2) * 2
     Box(modifier = modifier) {
-        // Gambar tajam selalu digambar di bawah: jadi fallback selama
-        // versi buramnya dihitung, dan satu-satunya gambar saat blur = 0.
-        if (customWallpaperFile != null) {
-            // Decode sinkron frame pertama: AsyncImage bikin gradient biru
-            // default kelihatan sekilas sebelum file selesai di-decode.
-            val bitmap =
-                remember(customWallpaperFile.absolutePath, customWallpaperFile.lastModified()) {
-                    runCatching {
-                        BitmapFactory.decodeFile(customWallpaperFile.absolutePath)?.asImageBitmap()
-                    }.getOrNull()
+        key(sourceKey) {
+            val blurred by
+                produceState<ImageBitmap?>(initialValue = null, blurBucket) {
+                    if (blurBucket <= 0 ||
+                        (customWallpaperFile == null && wallpaperRes == null)
+                    ) {
+                        value = null
+                        return@produceState
+                    }
+                    value =
+                        withContext(Dispatchers.Default) {
+                            runCatching {
+                                decodeWallpaperBitmap(context, wallpaperRes, customWallpaperFile)
+                                    ?.let { source ->
+                                        stackBlur(
+                                            source,
+                                            radius = (blurBucket * 0.45f).roundToInt().coerceIn(1, 45),
+                                        ).asImageBitmap()
+                                    }
+                            }.getOrNull()
+                        }
                 }
-            bitmap?.let {
+
+            val blurredBitmap = blurred
+            if (blurredBitmap != null) {
+                // Versi buram sudah jadi: gambar tajam di bawahnya tidak
+                // perlu digambar lagi (overdraw full-screen tiap frame).
                 Image(
-                    bitmap = it,
+                    bitmap = blurredBitmap,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-            }
-        } else if (wallpaperRes != null) {
-            Image(
-                painter = painterResource(wallpaperRes),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-
-        if (blur > 0 && (customWallpaperFile != null || wallpaperRes != null)) {
-            val sourceKey =
-                customWallpaperFile?.let { "${it.absolutePath}-${it.lastModified()}" }
-                    ?: "res-$wallpaperRes"
-            // Bucket per 2 supaya geser slider tidak menghitung ulang tiap angka.
-            val blurBucket = (blur.coerceIn(0, 100) / 2) * 2
-            key(sourceKey) {
-                val blurred by
-                    produceState<ImageBitmap?>(initialValue = null, blurBucket) {
-                        value =
-                            withContext(Dispatchers.Default) {
-                                runCatching {
-                                    decodeWallpaperBitmap(context, wallpaperRes, customWallpaperFile)
-                                        ?.let { source ->
-                                            stackBlur(
-                                                source,
-                                                radius = (blurBucket * 0.45f).roundToInt().coerceIn(1, 45),
-                                            ).asImageBitmap()
-                                        }
-                                }.getOrNull()
-                            }
+            } else if (customWallpaperFile != null) {
+                // Decode sinkron frame pertama: AsyncImage bikin gradient biru
+                // default kelihatan sekilas sebelum file selesai di-decode.
+                // Di-downsample ke ukuran layar: file kustom bisa jauh lebih
+                // besar dari layar dan bitmap full-res-nya membebani GPU/RAM
+                // di HP kentang, padahal yang tampil cuma seukuran layar.
+                val bitmap =
+                    remember(customWallpaperFile.absolutePath, customWallpaperFile.lastModified()) {
+                        runCatching {
+                            decodeCustomWallpaper(context, customWallpaperFile)?.asImageBitmap()
+                        }.getOrNull()
                     }
-                blurred?.let { bitmap ->
+                bitmap?.let {
                     Image(
-                        bitmap = bitmap,
+                        bitmap = it,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
+            } else if (wallpaperRes != null) {
+                Image(
+                    painter = painterResource(wallpaperRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }
+}
+
+/**
+ * Decode wallpaper kustom dengan inSampleSize supaya hasil decode tidak
+ * jauh lebih besar dari layar (tetap >= layar di kedua sisi sebelum
+ * sampling berikutnya, jadi ContentScale.Crop tidak kehilangan ketajaman
+ * yang terlihat). Decode sinkron seperti sebelumnya, jadi tidak ada flash
+ * wallpaper default.
+ */
+private fun decodeCustomWallpaper(context: Context, file: File): Bitmap? {
+    val metrics = context.resources.displayMetrics
+    val targetWidth = maxOf(metrics.widthPixels, 1)
+    val targetHeight = maxOf(metrics.heightPixels, 1)
+    val bounds =
+        BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+        return BitmapFactory.decodeFile(file.absolutePath)
+    }
+    var sampleSize = 1
+    while (bounds.outWidth / (sampleSize * 2) >= targetWidth &&
+        bounds.outHeight / (sampleSize * 2) >= targetHeight
+    ) {
+        sampleSize *= 2
+    }
+    val options =
+        BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inScaled = false
+        }
+    return BitmapFactory.decodeFile(file.absolutePath, options)
 }
 
 /** Decode wallpaper jadi bitmap kecil (lebar maks 480) buat bahan blur. */
