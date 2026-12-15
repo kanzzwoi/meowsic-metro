@@ -303,7 +303,7 @@ fun LyricsMenu(
                                     LyricsEntity(
                                         id = searchMediaMetadata.id,
                                         lyrics = result.lyrics,
-                                        provider = result.providerName,
+                                        provider = LyricsEntity.manualProvider(result.providerName),
                                     ),
                                 )
                             }
@@ -753,7 +753,7 @@ fun LyricsMenu(
         // Sumber lirik — dulu melayang di atas baris pertama daftar lirik,
         // sekarang pindah ke bawah menu ini.
         item {
-            val providerName = lyricsProvider()?.provider
+            val providerName = lyricsProvider()?.displayProvider
             if (!providerName.isNullOrBlank() && providerName != "Unknown" && providerName != "Manual") {
                 Text(
                     text = stringResource(R.string.lyrics_from_provider, providerName),

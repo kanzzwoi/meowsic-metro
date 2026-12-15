@@ -476,7 +476,12 @@ fun BottomSheetPlayer(
             // prefetch yang gagal) BUKAN cache yang valid: lagu harus
             // di-fetch ulang, bukan langsung dianggap tidak ada lirik.
             it.lyrics != LyricsEntity.LYRICS_NOT_FOUND &&
-                (!preferWordSyncedLyrics ||
+                // Pilihan manual pengguna selalu dipakai apa adanya:
+                // tanpa ini, lirik per baris hasil pilihan (mis. LrcLib)
+                // dianggap belum cukup, lalu pencarian otomatis menimpanya
+                // dengan lirik per kata dari provider lain (mis. Unison).
+                (it.isManualSelection ||
+                    !preferWordSyncedLyrics ||
                     com.metrolist.music.lyrics.LyricsUtils.lyricsTimingKind(
                         com.metrolist.music.lyrics.LyricsUtils.parseLyrics(it.lyrics),
                     ) >= com.metrolist.music.lyrics.LyricsTimingKind.WORD_SYNCED)

@@ -18,7 +18,20 @@ data class LyricsEntity(
     @ColumnInfo(defaultValue = "") val translationLanguage: String = "",
     @ColumnInfo(defaultValue = "") val translationMode: String = "",
 ) {
+    /** Lirik hasil pilihan manual pengguna lewat cari lirik. Ditandai di
+     *  nama provider supaya pencarian otomatis (upgrade per kata) tidak
+     *  menimpanya lagi. */
+    val isManualSelection: Boolean
+        get() = provider.startsWith(MANUAL_PROVIDER_PREFIX)
+
+    val displayProvider: String
+        get() = provider.removePrefix(MANUAL_PROVIDER_PREFIX)
+
     companion object {
         const val LYRICS_NOT_FOUND = "LYRICS_NOT_FOUND"
+        const val MANUAL_PROVIDER_PREFIX = "Manual:"
+
+        fun manualProvider(name: String): String =
+            if (name.startsWith(MANUAL_PROVIDER_PREFIX)) name else MANUAL_PROVIDER_PREFIX + name
     }
 }
