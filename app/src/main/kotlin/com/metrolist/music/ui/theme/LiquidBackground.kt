@@ -72,9 +72,6 @@ fun LiquidGradientBackground(
     // Buram wallpaper 0-100 (0 = tajam seperti sekarang).
     blur: Int = 0,
 ) {
-    val baseTop = Color(0xFF0C1E40)
-    val baseBottom = Color(0xFF030710)
-
     Box(modifier = modifier.fillMaxSize()) {
         if (customWallpaperFile == null && wallpaperRes == null) {
             // Pilihan "hitam pekat": satu drawRect, paling ringan.
@@ -82,12 +79,9 @@ fun LiquidGradientBackground(
                 drawRect(color = Color.Black)
             }
         } else {
-            // Dasar gradient (statis, sekali gambar) — juga jadi fallback
-            // kalau gambar wallpaper gagal di-decode di perangkat tertentu.
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawRect(brush = Brush.verticalGradient(colors = listOf(baseTop, baseBottom)))
-            }
-
+            // Tanpa dasar gradient di bawah wallpaper: gambar wallpaper
+            // menutup layar penuh, gradient di bawahnya cuma overdraw
+            // full-screen yang dibayar GPU tiap frame scroll home.
             WallpaperImage(
                 wallpaperRes = wallpaperRes,
                 customWallpaperFile = customWallpaperFile,
