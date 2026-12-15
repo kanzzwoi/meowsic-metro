@@ -22,6 +22,8 @@ import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -1670,15 +1672,49 @@ class MainActivity : FragmentActivity() {
                                             NavigationTab.SEARCH -> Screens.Search
                                             NavigationTab.LIBRARY -> Screens.Library
                                         }.route,
-                                    // Transisi tab dibuat FADE saja (tanpa slide).
-                                    // Slide memaksa dua layar penuh digambar ulang
-                                    // sekaligus tiap frame; di HP kelas menengah itu
-                                    // jadi patah-patah. Fade 160ms jauh lebih murah
-                                    // dan terasa lebih cepat/smooth.
-                                    enterTransition = { fadeIn(tween(160)) },
-                                    exitTransition = { fadeOut(tween(120)) },
-                                    popEnterTransition = { fadeIn(tween(160)) },
-                                    popExitTransition = { fadeOut(tween(120)) },
+                                    // Swap antar-tab TANPA fade, ala BitChord:
+                                    // fade antar-tab memaksa dua layar penuh
+                                    // ter-compose + tergambar bersamaan dan
+                                    // cuma terbaca sebagai patah-patah (kedua
+                                    // layar transparan di atas wallpaper, jadi
+                                    // crossfade-nya juga dip lewat frame lebih
+                                    // gelap). Halaman yang di-push tetap fade.
+                                    enterTransition = {
+                                        if (initialState.destination.route in navigationItemRoutes &&
+                                            targetState.destination.route in navigationItemRoutes
+                                        ) {
+                                            EnterTransition.None
+                                        } else {
+                                            fadeIn(tween(160))
+                                        }
+                                    },
+                                    exitTransition = {
+                                        if (initialState.destination.route in navigationItemRoutes &&
+                                            targetState.destination.route in navigationItemRoutes
+                                        ) {
+                                            ExitTransition.None
+                                        } else {
+                                            fadeOut(tween(120))
+                                        }
+                                    },
+                                    popEnterTransition = {
+                                        if (initialState.destination.route in navigationItemRoutes &&
+                                            targetState.destination.route in navigationItemRoutes
+                                        ) {
+                                            EnterTransition.None
+                                        } else {
+                                            fadeIn(tween(160))
+                                        }
+                                    },
+                                    popExitTransition = {
+                                        if (initialState.destination.route in navigationItemRoutes &&
+                                            targetState.destination.route in navigationItemRoutes
+                                        ) {
+                                            ExitTransition.None
+                                        } else {
+                                            fadeOut(tween(120))
+                                        }
+                                    },
                                     modifier = Modifier.nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
                                 ) {
                                     navigationBuilder(
