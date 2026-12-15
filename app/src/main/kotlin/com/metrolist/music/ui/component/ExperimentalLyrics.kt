@@ -754,18 +754,30 @@ fun ExperimentalLyrics(
             }
         }
 
-        // When jumping significantly, we might want to reset isInitialLayout to prevent jumps
+        // Snap (isInitialLayout) hanya untuk lompatan jauh (seek / buka
+        // lirik di tengah lagu), BUKAN tiap ganti baris biasa. Sebelumnya
+        // efek ini jalan tiap activeListIndex berubah dan menyalakan
+        // isInitialLayout kalau ada baris ±3 yang belum terukur — selama
+        // itu animationSpec semua baris jadi snap(), jadi daftar lirik
+        // teleport ke baris berikutnya tanpa geser (bug langka yang
+        // dilaporkan Kanz: transisi kata kaku, langsung lompat ke bawah).
+        // Pindah baris biasa (langkah kecil) biar spring yang jalan;
+        // tinggi fallback dipakai sampai baris baru terukur.
+        var previousActiveListIndex by remember(mergedLyricsList) { mutableIntStateOf(-1) }
         LaunchedEffect(activeListIndex) {
-            if (mergedLyricsList.isNotEmpty()) {
+            val jumpedFar = previousActiveListIndex >= 0 &&
+                abs(activeListIndex - previousActiveListIndex) > 3
+            previousActiveListIndex = activeListIndex
+            if (jumpedFar && mergedLyricsList.isNotEmpty()) {
                 val h = itemHeights.toMap()
                 val windowStart = (activeListIndex - 3).coerceAtLeast(0)
                 val windowEnd = (activeListIndex + 3).coerceAtMost(mergedLyricsList.size - 1)
                 val needsMeasurement = (windowStart..windowEnd).any { !h.containsKey(it) }
                 if (needsMeasurement) {
                     isInitialLayout = true
-                    snapshotFlow { 
+                    snapshotFlow {
                         val hh = itemHeights.toMap()
-                        (windowStart..windowEnd).all { hh.containsKey(it) } 
+                        (windowStart..windowEnd).all { hh.containsKey(it) }
                     }.first { it }
                     isInitialLayout = false
                 }
