@@ -36,18 +36,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.metrolist.music.constants.NavigationBarAnimationSpec
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.pow
@@ -64,6 +70,11 @@ fun BottomSheet(
     onDismiss: (() -> Unit)? = null,
     collapsedContent: @Composable BoxScope.() -> Unit,
     isExpandable: Boolean = true,
+    // Konten tetap di-compose saat collapsed (tapi tidak di-place/digambar)
+    // supaya frame pertama animasi expand tidak membayar biaya compose +
+    // layout + load gambar konten berat (mis. LazyColumn antrean) di
+    // tengah gerakan — itu sumber patah-patahnya.
+    preserveContentWhenCollapsed: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -71,6 +82,10 @@ fun BottomSheet(
     Box(
         modifier = modifier
             .graphicsLayer {
+                // ModulateAlpha: alpha diterapkan per draw op, bukan
+                // me-render ulang seluruh layar ke offscreen layer tiap
+                // frame animasi (mahal di HP kentang).
+                compositingStrategy = CompositingStrategy.ModulateAlpha
                 // background fades during about 10%-61% progress
                 alpha = (1.4f * (state.progress.coerceAtLeast(0.1f) - 0.1f).pow(0.5f)).coerceIn(0f, 1f)
             }
@@ -108,7 +123,9 @@ fun BottomSheet(
                 )
             }
             .graphicsLayer {
-                val cornerRadius = if (!state.isExpanded) 16.dp.toPx() else 0f
+                // Radius menyusut mengikuti progress, bukan 16dp terus
+                // lalu snap ke 0 saat expanded.
+                val cornerRadius = 16.dp.toPx() * (1f - state.progress.coerceIn(0f, 1f))
                 shape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius)
                 clip = true
             }
@@ -131,11 +148,32 @@ fun BottomSheet(
         }
 
         // main content
-        if (!state.isCollapsed) {
+        if (preserveContentWhenCollapsed || !state.isCollapsed) {
             BoxWithConstraints(
                 modifier = Modifier
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        layout(placeable.width, placeable.height) {
+                            // Saat collapsed konten hanya di-measure (sudah
+                            // ter-compose + ter-layout, gambar termuat)
+                            // tapi tidak di-place: tidak digambar, tidak
+                            // menerima sentuhan. Begitu expand mulai,
+                            // tinggal place + geser layer-nya.
+                            if (!state.isCollapsed && !state.isDismissed) {
+                                placeable.placeRelative(0, 0)
+                            }
+                        }
+                    }
                     .fillMaxSize()
+                    .focusProperties {
+                        onEnter = { if (!state.isExpanded) cancelFocusChange() }
+                        onExit = { if (state.isExpanded) cancelFocusChange() }
+                    }
+                    .semantics {
+                        if (state.isCollapsed) hideFromAccessibility()
+                    }
                     .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
                         alpha = ((state.progress - 0.15f) * 4).coerceIn(0f, 1f)
                     },
                 content = content
@@ -147,6 +185,7 @@ fun BottomSheet(
                 modifier =
                 Modifier
                     .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
                         alpha = 1f - (state.progress * 4).coerceAtMost(1f)
                     }.clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -274,8 +313,11 @@ class BottomSheetState(
         }
     }
 
-    val preUpPostDownNestedScrollConnection
-        get() = object : NestedScrollConnection {
+    // Satu instance tetap: sebelumnya getter membuat object baru tiap
+    // akses, jadi isTopReached reset dan koneksi nested-scroll terdaftar
+    // ulang tiap recompose.
+    val preUpPostDownNestedScrollConnection: NestedScrollConnection =
+        object : NestedScrollConnection {
             var isTopReached = false
 
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -362,7 +404,10 @@ fun rememberBottomSheetState(
 
         BottomSheetState(
             draggableState = DraggableState { delta ->
-                coroutineScope.launch {
+                // UNDISPATCHED: delta drag diterapkan saat itu juga di
+                // thread input, bukan antre sebagai coroutine baru per
+                // gerakan jari (yang bikin drag terasa patah-patah).
+                coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
                     animatable.snapTo(animatable.value - with(density) { delta.toDp() })
                 }
             },

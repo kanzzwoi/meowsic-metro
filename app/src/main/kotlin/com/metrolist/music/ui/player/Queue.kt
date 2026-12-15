@@ -262,9 +262,26 @@ fun Queue(
         }
     }
 
+    // Panaskan konten antrean setelah player benar-benar terbuka, supaya
+    // compose LazyColumn + load thumbnail-nya tidak terjadi di frame
+    // pertama animasi naik (sumber patah-patahnya). Jeda 400ms supaya
+    // tidak berebut frame dengan animasi buka player; sekali panas,
+    // tetap dipertahankan selama player terbuka.
+    var preserveQueueContent by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(playerBottomSheetState.isExpanded) {
+        if (playerBottomSheetState.isExpanded && !preserveQueueContent) {
+            delay(400L)
+            preserveQueueContent = true
+        }
+    }
+    LaunchedEffect(state.isExpanded) {
+        if (state.isExpanded) preserveQueueContent = true
+    }
+
     BottomSheet(
         state = state,
         modifier = modifier,
+        preserveContentWhenCollapsed = preserveQueueContent,
         background = {
             Box(Modifier.fillMaxSize().background(Color.Unspecified))
         },
