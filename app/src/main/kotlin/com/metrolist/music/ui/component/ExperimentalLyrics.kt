@@ -291,11 +291,15 @@ fun ExperimentalLyrics(
     val isSynced = remember(lyrics) { lyricsTextLooksSynced(lyrics) }
     val hasWordTimings = remember(lines) { lines.any { it.words?.isNotEmpty() == true } }
 
-    DisposableEffect(Unit) {
-        LyricsTranslationHelper.setCompositionActive(true)
+    // Instance pre-warm (showLyrics=false) tidak boleh menandai komposisi
+    // aktif / membersihkan status saat dibuang.
+    DisposableEffect(showLyrics) {
+        if (showLyrics) LyricsTranslationHelper.setCompositionActive(true)
         onDispose {
-            LyricsTranslationHelper.setCompositionActive(false)
-            LyricsTranslationHelper.cancelTranslation()
+            if (showLyrics) {
+                LyricsTranslationHelper.setCompositionActive(false)
+                LyricsTranslationHelper.cancelTranslation()
+            }
         }
     }
     
@@ -419,7 +423,9 @@ fun ExperimentalLyrics(
     var lastMainMaxSeen by remember(lyrics, lines) { mutableIntStateOf(-1) }
     var smoothPositionForSync by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(lyrics, lines) {
+    LaunchedEffect(showLyrics, lyrics, lines) {
+        // Instance pre-warm tidak menjalankan loop posisi per frame.
+        if (!showLyrics) return@LaunchedEffect
         if (lyrics.isNullOrEmpty() || lines.isEmpty()) {
             activeLineIndices = emptySet()
             return@LaunchedEffect
@@ -731,8 +737,8 @@ fun ExperimentalLyrics(
                 isInitialLayout = true
                 snapshotFlow { 
                     val h = itemHeights.toMap()
-                    val windowStart = (activeListIndex - 8).coerceAtLeast(0)
-                    val windowEnd = (activeListIndex + 12).coerceAtMost(mergedLyricsList.size - 1)
+                    val windowStart = (activeListIndex - 6).coerceAtLeast(0)
+                    val windowEnd = (activeListIndex + 8).coerceAtMost(mergedLyricsList.size - 1)
                     (windowStart..windowEnd).all { h.containsKey(it) } 
                 }.first { it }
                 isInitialLayout = false
@@ -866,7 +872,7 @@ fun ExperimentalLyrics(
                         if (mergedLyricsList.isEmpty()) {
                             IntRange.EMPTY
                         } else {
-                            val bufferPx = maxHeightPx * 0.75f
+                            val bufferPx = maxHeightPx * 0.5f
                             var first = -1
                             var last = -1
                             for (i in mergedLyricsList.indices) {
@@ -878,16 +884,16 @@ fun ExperimentalLyrics(
                                     last = i
                                 }
                             }
-                            // Minimal ±14 dari baris aktif: layout awal
-                            // menunggu tinggi baris -8..+12 terukur, dan
+                            // Minimal ±10 dari baris aktif: layout awal
+                            // menunggu tinggi baris -6..+8 terukur, dan
                             // di landscape jendela terlihat lebih sempit
                             // dari itu — tanpa minimum ini penantiannya
                             // tidak pernah selesai.
                             val center = activeListIndex.coerceIn(0, mergedLyricsList.lastIndex)
                             val rangeFirst = if (first == -1) center else minOf(first, center)
                             val rangeLast = if (last == -1) center else maxOf(last, center)
-                            minOf(rangeFirst - 2, center - 14).coerceAtLeast(0)..
-                                maxOf(rangeLast + 2, center + 14).coerceAtMost(mergedLyricsList.lastIndex)
+                            minOf(rangeFirst - 2, center - 10).coerceAtLeast(0)..
+                                maxOf(rangeLast + 2, center + 10).coerceAtMost(mergedLyricsList.lastIndex)
                         }
                     }
                 }
@@ -915,7 +921,7 @@ fun ExperimentalLyrics(
                             // spring (di luar layar); snap saja supaya
                             // tidak ada puluhan animasi jalan bareng.
                             animationSpec = if (isInitialLayout || !isAutoScrollEnabled ||
-                                abs(listIndex - activeListIndex) > 14
+                                abs(listIndex - activeListIndex) > 10
                             ) snap()
                                             else {
                                                 spring(

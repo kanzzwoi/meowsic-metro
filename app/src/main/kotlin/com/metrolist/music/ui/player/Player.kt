@@ -118,6 +118,8 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -260,6 +262,7 @@ fun BottomSheetPlayer(
         mutableStateOf(false)
     }
 
+
     var isFullScreen by rememberSaveable {
         mutableStateOf(false)
     }
@@ -369,6 +372,19 @@ fun BottomSheetPlayer(
     val playbackState by playerConnection.playbackState.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val currentSong by playerConnection.currentSong.collectAsStateWithLifecycle(initialValue = null)
+
+    // Pre-warm lirik: compose sekali di latar (tidak ditempatkan) setelah
+    // player terbuka, supaya komposisi + ukur teks pertama tidak dibayar
+    // di tengah transisi tombol lirik. Mode thumbnail bawah area liriknya
+    // lebih tinggi dari mode thumbnail atas, jadi frame pertamanya lebih
+    // berat dan gerakannya terasa patah-patah.
+    var lyricsPrewarmed by remember(mediaMetadata?.id) { mutableStateOf(false) }
+    LaunchedEffect(state.isExpanded, mediaMetadata?.id, showInlineLyrics) {
+        if (state.isExpanded && !showInlineLyrics && !lyricsPrewarmed) {
+            delay(900)
+            lyricsPrewarmed = true
+        }
+    }
 
     // Lirik di-fetch otomatis begitu lagu dimulai (nggak perlu buka panel lirik
     // dulu). Sebelumnya efek ini ada di InlineLyricsView yang baru tersusun saat
@@ -2289,6 +2305,24 @@ fun BottomSheetPlayer(
                                     onCollapse = { state.collapseSoft() },
                                 )
                             }
+                        }
+                    }
+
+                    if (!showInlineLyrics && lyricsPrewarmed) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clearAndSetSemantics { }
+                                .layout { measurable, constraints ->
+                                    val placeable = measurable.measure(constraints)
+                                    layout(placeable.width, 0) {}
+                                },
+                        ) {
+                            InlineLyricsView(
+                                mediaMetadata = mediaMetadata,
+                                showLyrics = false,
+                                positionProvider = { effectivePosition },
+                            )
                         }
                     }
 
