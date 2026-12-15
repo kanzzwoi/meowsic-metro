@@ -262,6 +262,11 @@ fun BottomSheetPlayer(
         mutableStateOf(false)
     }
 
+    // Arah transisi lirik terakhir. Masuk lirik: shared element artwork
+    // mengecil ke baris judul. Keluar lirik: persis versi GitHub lama,
+    // crossfade polos tanpa shared element kecil->besar.
+    var lyricsExitTransition by remember { mutableStateOf(false) }
+
 
     var isFullScreen by rememberSaveable {
         mutableStateOf(false)
@@ -1249,7 +1254,13 @@ fun BottomSheetPlayer(
                 AnimatedVisibility(
                     visible = showInlineLyrics,
                     enter = expandHorizontally(clip = false) + fadeIn(),
-                    exit = shrinkHorizontally(clip = false) + fadeOut(),
+                    // Keluar lirik ala versi GitHub: thumbnail kecil
+                    // crossfade hilang, bukan menyusut/membesar.
+                    exit = if (lyricsExitTransition) {
+                        fadeOut()
+                    } else {
+                        shrinkHorizontally(clip = false) + fadeOut()
+                    },
                     label = "ThumbnailAnimation",
                 ) {
                     val animatedVisibilityScope = this
@@ -1258,7 +1269,7 @@ fun BottomSheetPlayer(
                     // shared element — thumbnail kecil cukup fade biasa
                     // (sama seperti Metrolist).
                     val smallArtworkSharedModifier =
-                        if (isFullThumbnail) {
+                        if (isFullThumbnail || lyricsExitTransition) {
                             Modifier
                         } else {
                             with(sharedTransitionScope) {
@@ -2146,14 +2157,9 @@ fun BottomSheetPlayer(
                                         fadeIn(animationSpec = tween(400, delayMillis = 90))
                                             .togetherWith(fadeOut(animationSpec = tween(400)))
                                     } else {
-                                        // Balik ke thumbnail ala versi GitHub:
-                                        // artwork turun dari atas ke bawah
-                                        // sambil fade masuk.
-                                        (slideInVertically(
-                                            initialOffsetY = { -it / 3 },
-                                            animationSpec = tween(350),
-                                        ) + fadeIn(animationSpec = tween(350)))
-                                            .togetherWith(fadeOut(animationSpec = tween(250)))
+                                        // Keluar lirik persis versi GitHub
+                                        // lama: crossfade polos.
+                                        fadeIn() togetherWith fadeOut()
                                     }
                                 },
                             ) { showLyrics ->
@@ -2168,7 +2174,9 @@ fun BottomSheetPlayer(
                                     Thumbnail(
                                         sliderPositionProvider = sliderPositionProvider,
                                         artworkSharedModifier =
-                                            with(sharedTransitionScope) {
+                                            if (lyricsExitTransition) {
+                                                Modifier
+                                            } else with(sharedTransitionScope) {
                                                 Modifier.sharedElement(
                                                     sharedContentState =
                                                         rememberSharedContentState("player_album_art"),
@@ -2281,14 +2289,10 @@ fun BottomSheetPlayer(
                                     fadeIn(animationSpec = tween(400, delayMillis = 90))
                                         .togetherWith(fadeOut(animationSpec = tween(400)))
                                 } else {
-                                    // Balik ke thumbnail ala versi GitHub:
-                                    // artwork turun dari atas ke bawah
-                                    // sambil fade masuk.
-                                    (slideInVertically(
-                                        initialOffsetY = { -it / 3 },
-                                        animationSpec = tween(350),
-                                    ) + fadeIn(animationSpec = tween(350)))
-                                        .togetherWith(fadeOut(animationSpec = tween(250)))
+                                    // Keluar lirik persis versi GitHub
+                                    // lama: crossfade polos, tanpa shared
+                                    // element kecil->besar.
+                                    fadeIn() togetherWith fadeOut()
                                 }
                             },
                         ) { showLyrics ->
@@ -2303,7 +2307,7 @@ fun BottomSheetPlayer(
                                 Thumbnail(
                                     sliderPositionProvider = sliderPositionProvider,
                                     artworkSharedModifier =
-                                        if (isFullThumbnail) {
+                                        if (isFullThumbnail || lyricsExitTransition) {
                                             Modifier
                                         } else {
                                             with(sharedTransitionScope) {
@@ -2409,6 +2413,7 @@ fun BottomSheetPlayer(
                         showInlineLyrics = showInlineLyrics,
                         playerBackground = playerBackground,
                         onToggleLyrics = {
+                            lyricsExitTransition = showInlineLyrics
                             showInlineLyrics = !showInlineLyrics
                         },
                     )
