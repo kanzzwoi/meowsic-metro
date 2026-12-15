@@ -2305,24 +2305,29 @@ fun BottomSheetPlayer(
                                     onCollapse = { state.collapseSoft() },
                                 )
                             }
-                        }
-                    }
-
-                    if (!showInlineLyrics && lyricsPrewarmed) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clearAndSetSemantics { }
-                                .layout { measurable, constraints ->
-                                    val placeable = measurable.measure(constraints)
-                                    layout(placeable.width, 0) {}
-                                },
-                        ) {
-                            InlineLyricsView(
-                                mediaMetadata = mediaMetadata,
-                                showLyrics = false,
-                                positionProvider = { effectivePosition },
-                            )
+                            // Pre-warm di dalam Box artwork/lirik sebagai
+                            // overlay matchParentSize yang diukur tapi tidak
+                            // ditempatkan. JANGAN taruh di Column dengan
+                            // fillMaxSize: fillMaxSize di luar layout{}
+                            // memaksa tingginya full layar dan mendorong
+                            // judul + kontrol keluar layar (debug131).
+                            if (!showInlineLyrics && lyricsPrewarmed) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .clearAndSetSemantics { }
+                                        .layout { measurable, constraints ->
+                                            val placeable = measurable.measure(constraints)
+                                            layout(placeable.width, placeable.height) {}
+                                        },
+                                ) {
+                                    InlineLyricsView(
+                                        mediaMetadata = mediaMetadata,
+                                        showLyrics = false,
+                                        positionProvider = { effectivePosition },
+                                    )
+                                }
+                            }
                         }
                     }
 
