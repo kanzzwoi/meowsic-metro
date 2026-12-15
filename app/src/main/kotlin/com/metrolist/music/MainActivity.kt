@@ -909,7 +909,20 @@ class MainActivity : FragmentActivity() {
                 // Wallpaper selalu tampil (toggle "liquid glass" sudah tidak
                 // dipakai UI); hanya gambarnya yang mengikuti pilihan Tema.
                 Box(
-                    modifier = Modifier.fillMaxSize().hazeSource(hazeState),
+                    // Player terbuka penuh menutup wallpaper + NavHost
+                    // sepenuhnya, dan menu di atas player mem-blur
+                    // playerHazeState, bukan hazeState. Matikan recording
+                    // sumber ini selama tertutup supaya GPU tidak
+                    // merekam dua layar penuh yang tidak terlihat.
+                    // isExpanded hanya true di titik atas sheet, jadi
+                    // selama animasi buka/tutup sumber tetap hidup dan
+                    // blur pil nav/top bar tidak berubah tampilannya.
+                    modifier =
+                        if (playerBottomSheetState.isExpanded) {
+                            Modifier.fillMaxSize()
+                        } else {
+                            Modifier.fillMaxSize().hazeSource(hazeState)
+                        },
                 ) {
                     LiquidGradientBackground(
                         darkTheme = useDarkTheme,
@@ -1463,7 +1476,12 @@ class MainActivity : FragmentActivity() {
                                         BottomSheetPlayer(
                                             state = playerBottomSheetState,
                                             navController = navController,
-                                            modifier = Modifier.hazeSource(playerHazeState),
+                                            modifier =
+                                                if (playerBottomSheetState.isExpanded) {
+                                                    Modifier.hazeSource(playerHazeState)
+                                                } else {
+                                                    Modifier
+                                                },
                                             pureBlack = pureBlack,
                                         )
                                     }
@@ -1528,7 +1546,12 @@ class MainActivity : FragmentActivity() {
                                         BottomSheetPlayer(
                                             state = playerBottomSheetState,
                                             navController = navController,
-                                            modifier = Modifier.hazeSource(playerHazeState),
+                                            modifier =
+                                                if (playerBottomSheetState.isExpanded) {
+                                                    Modifier.hazeSource(playerHazeState)
+                                                } else {
+                                                    Modifier
+                                                },
                                             pureBlack = pureBlack,
                                         )
                                     }
@@ -1598,7 +1621,15 @@ class MainActivity : FragmentActivity() {
                                     onHomeLongHold = { showAccountDialog = true },
                                 )
                             }
-                            Box(Modifier.weight(1f).then(if (isLoginRoute) Modifier else Modifier.hazeSource(hazeState))) {
+                            Box(
+                                Modifier.weight(1f).then(
+                                    if (isLoginRoute || playerBottomSheetState.isExpanded) {
+                                        Modifier
+                                    } else {
+                                        Modifier.hazeSource(hazeState)
+                                    },
+                                ),
+                            ) {
                                 // NavHost with animations (Material 3 Expressive style)
                                 NavHost(
                                     navController = navController,
