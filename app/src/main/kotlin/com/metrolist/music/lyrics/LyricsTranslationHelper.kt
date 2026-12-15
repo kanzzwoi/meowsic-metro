@@ -252,8 +252,16 @@ object LyricsTranslationHelper {
             return
         }
         
-        // Only load if language and mode match
-        if (lyricsEntity.translationLanguage != targetLanguage || lyricsEntity.translationMode != mode) {
+        // Bahasa harus cocok (kalau tercatat). Mode yang beda jangan
+        // membuat terjemahan tersimpan hilang dari tampilan: mode cuma
+        // gaya, dan user yang ganti mode di pengaturan tetap berhak
+        // melihat terjemahan yang sudah dibuat sampai dia menerjemahkan
+        // ulang sendiri. Ini salah satu jalur "besoknya hilang": cache
+        // memori sudah kosong setelah app restart, lalu pemuatan dari DB
+        // ditolak gara-gara mode.
+        if (lyricsEntity.translationLanguage.isNotBlank() &&
+            lyricsEntity.translationLanguage != targetLanguage
+        ) {
             _hasActiveTranslations.value = false
             _activeTranslationSource.value = null
             lyrics.forEach { it.translatedTextFlow.value = null }
@@ -395,15 +403,16 @@ object LyricsTranslationHelper {
                                 // jadi terjemahannya juga tidak dipersist.
                                 val currentLyrics = database.lyrics(songId).first()
                                 if (currentLyrics != null && currentLyrics.translatedLyrics.isNullOrBlank()) {
-                                    database.query {
-                                        upsert(
-                                            currentLyrics.copy(
-                                                translatedLyrics = cachedTranslations.joinToString("\n"),
-                                                translationLanguage = targetLanguage,
-                                                translationMode = mode,
-                                            ),
-                                        )
-                                    }
+                                    // Langsung (thread IO), bukan database.query
+                                    // async: status sukses tidak boleh mendahului
+                                    // tulisan DB-nya.
+                                    database.upsert(
+                                        currentLyrics.copy(
+                                            translatedLyrics = cachedTranslations.joinToString("\n"),
+                                            translationLanguage = targetLanguage,
+                                            translationMode = mode,
+                                        ),
+                                    )
                                 }
                             } catch (e: Exception) {
                                 Timber.e(e, "Failed to persist cached translations to database")
@@ -578,15 +587,13 @@ object LyricsTranslationHelper {
                                 try {
                                     val currentLyrics = database.lyrics(songId).first()
                                     if (currentLyrics != null) {
-                                        database.query {
-                                            upsert(
-                                                currentLyrics.copy(
-                                                    translatedLyrics = translatedLines.joinToString("\n"),
-                                                    translationLanguage = targetLanguage,
-                                                    translationMode = mode,
-                                                ),
-                                            )
-                                        }
+                                        database.upsert(
+                                            currentLyrics.copy(
+                                                translatedLyrics = translatedLines.joinToString("\n"),
+                                                translationLanguage = targetLanguage,
+                                                translationMode = mode,
+                                            ),
+                                        )
                                     }
                                 } catch (e: Exception) {
                                     Timber.e(e, "Failed to save translated lyrics to database")
