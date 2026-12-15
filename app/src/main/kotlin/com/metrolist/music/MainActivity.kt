@@ -1202,7 +1202,7 @@ class MainActivity : FragmentActivity() {
                     }
 
                     if (playerBottomSheetState.isDismissed) {
-                        playerBottomSheetState.collapseSoft()
+                        playerBottomSheetState.showCollapsed()
                     }
                 }
 
@@ -1219,7 +1219,7 @@ class MainActivity : FragmentActivity() {
                                     mediaItem != null &&
                                     playerBottomSheetState.isDismissed
                                 ) {
-                                    playerBottomSheetState.collapseSoft()
+                                    playerBottomSheetState.showCollapsed()
                                 }
                             }
                         }

@@ -259,6 +259,19 @@ class BottomSheetState(
         collapse(spring(stiffness = Spring.StiffnessMediumLow))
     }
 
+    // Muncul langsung di posisi miniplayer tanpa animasi geser naik.
+    // Animasi naik dari bawah saat lagu pertama diketuk patah-patah
+    // karena frame yang sama juga membayar compose pertama miniplayer
+    // + mulai putar lagu (keputusan Kanz 2026-12-15: transisi boleh
+    // disederhanakan, yang penting smooth). Pudar masuknya diatur di
+    // konten miniplayer.
+    fun showCollapsed() {
+        onAnchorChanged(collapsedAnchor)
+        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            animatable.snapTo(collapsedBound)
+        }
+    }
+
     fun expandSoft() {
         expand(spring(stiffness = Spring.StiffnessMediumLow))
     }

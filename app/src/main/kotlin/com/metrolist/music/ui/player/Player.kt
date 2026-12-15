@@ -1244,12 +1244,21 @@ fun BottomSheetPlayer(
             },
         preserveContentWhenCollapsed = playerContentPrewarmed,
         collapsedContent = {
-            MiniPlayer(
-                positionState = positionState,
-                durationState = durationState,
-                onClick = { state.expandSoft() },
-                onClose = { state.dismiss() },
-            )
+            // Muncul pudar 200ms di posisi akhir, tanpa geser naik:
+            // geser naiknya yang patah-patah saat lagu diketuk.
+            AnimatedVisibility(
+                visible = !state.isDismissed,
+                enter = fadeIn(animationSpec = tween(200)),
+                exit = fadeOut(animationSpec = tween(150)),
+                label = "MiniPlayerAppear",
+            ) {
+                MiniPlayer(
+                    positionState = positionState,
+                    durationState = durationState,
+                    onClick = { state.expandSoft() },
+                    onClose = { state.dismiss() },
+                )
+            }
         },
     ) {
         // Masuk/keluar lirik: crossfade polos artwork <-> lirik.
