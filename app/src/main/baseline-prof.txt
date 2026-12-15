@@ -1,2 +1,28 @@
+# Baseline profile for Meowsic's own code: ahead-of-time compilation for
+# everything under our packages, the way the Compose and Media3 libraries
+# already ship theirs. Without it our code starts every install interpreted
+# and JIT-compiled piece by piece, which is the first-launch, first-scroll
+# and first-open jank on low-end phones (the "spam open it a few times and
+# it gets smooth" effect).
+#
+# Wildcards rather than a recorded profile: recording one needs a
+# macrobenchmark run on an API 33+ or rooted device. This is a superset of
+# any recorded journey for our own code (startup, home, player, lyrics,
+# queue, search, settings); the libraries' own profiles cover theirs.
+#
+# Covers every Meowsic module, not just the app module: innertube (search /
+# browse / playback requests), kugou + lrclib (lyrics), lastfm, shazamkit
+# (recognition). The previous profile only listed com.metrolist.music, so
+# the networking/lyrics modules still JIT-compiled on first use.
 HSPLcom/metrolist/music/**->**(**)**
+HSPLcom/metrolist/innertube/**->**(**)**
+HSPLcom/metrolist/kugou/**->**(**)**
+HSPLcom/metrolist/lrclib/**->**(**)**
+HSPLcom/metrolist/lastfm/**->**(**)**
+HSPLcom/metrolist/shazamkit/**->**(**)**
 Lcom/metrolist/music/**;
+Lcom/metrolist/innertube/**;
+Lcom/metrolist/kugou/**;
+Lcom/metrolist/lrclib/**;
+Lcom/metrolist/lastfm/**;
+Lcom/metrolist/shazamkit/**;
