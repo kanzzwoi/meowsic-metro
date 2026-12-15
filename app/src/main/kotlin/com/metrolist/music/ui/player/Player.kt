@@ -279,6 +279,20 @@ fun BottomSheetPlayer(
         }
     }
 
+    // Setelah crossfade keluar selesai, kembalikan flag arah ke false
+    // supaya artwork besar memakai shared element lagi selagi diam di
+    // full player. Shared element butuh bounds awal yang sudah
+    // terdaftar sebelum transisi masuk dimulai; kalau modifier-nya baru
+    // muncul di frame yang sama saat lirik dibuka, transisi masuk
+    // berikutnya jatuh jadi fade polos (masuk pertama smooth, masuk
+    // kedua dan seterusnya fade).
+    LaunchedEffect(lyricsExitTransition) {
+        if (lyricsExitTransition) {
+            delay(450)
+            lyricsExitTransition = false
+        }
+    }
+
 
     var isFullScreen by rememberSaveable {
         mutableStateOf(false)
