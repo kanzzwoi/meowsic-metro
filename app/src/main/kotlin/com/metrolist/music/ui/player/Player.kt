@@ -2142,8 +2142,19 @@ fun BottomSheetPlayer(
                                 // me-raster ulang konten lirik berat tiap
                                 // frame dan bikin patah.
                                 transitionSpec = {
-                                    fadeIn(animationSpec = tween(400, delayMillis = 90))
-                                        .togetherWith(fadeOut(animationSpec = tween(400)))
+                                    if (targetState) {
+                                        fadeIn(animationSpec = tween(400, delayMillis = 90))
+                                            .togetherWith(fadeOut(animationSpec = tween(400)))
+                                    } else {
+                                        // Balik ke thumbnail ala versi GitHub:
+                                        // artwork turun dari atas ke bawah
+                                        // sambil fade masuk.
+                                        (slideInVertically(
+                                            initialOffsetY = { -it / 3 },
+                                            animationSpec = tween(350),
+                                        ) + fadeIn(animationSpec = tween(350)))
+                                            .togetherWith(fadeOut(animationSpec = tween(250)))
+                                    }
                                 },
                             ) { showLyrics ->
                                 if (showLyrics) {
@@ -2266,8 +2277,19 @@ fun BottomSheetPlayer(
                             // scale: scale me-raster ulang konten lirik
                             // berat tiap frame dan bikin patah.
                             transitionSpec = {
-                                fadeIn(animationSpec = tween(400, delayMillis = 90))
-                                    .togetherWith(fadeOut(animationSpec = tween(400)))
+                                if (targetState) {
+                                    fadeIn(animationSpec = tween(400, delayMillis = 90))
+                                        .togetherWith(fadeOut(animationSpec = tween(400)))
+                                } else {
+                                    // Balik ke thumbnail ala versi GitHub:
+                                    // artwork turun dari atas ke bawah
+                                    // sambil fade masuk.
+                                    (slideInVertically(
+                                        initialOffsetY = { -it / 3 },
+                                        animationSpec = tween(350),
+                                    ) + fadeIn(animationSpec = tween(350)))
+                                        .togetherWith(fadeOut(animationSpec = tween(250)))
+                                }
                             },
                         ) { showLyrics ->
                             if (showLyrics) {
