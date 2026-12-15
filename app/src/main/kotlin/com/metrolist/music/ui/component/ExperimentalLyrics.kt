@@ -156,6 +156,13 @@ private const val LYRICS_PREVIEW_TIME = 8000L
 private const val LYRICS_SCROLL_LEAD_MIN_MS = 500L
 private const val LYRICS_SCROLL_LEAD_MAX_MS = 660L
 
+// Lirik per kalimat: nyala baris aktif dimajukan sebesar durasi animasi
+// terangnya (tween alpha 250ms di LyricsLine), supaya baris sudah terang
+// penuh tepat saat mulai dinyanyikan — bukan baru mulai menyala saat itu
+// lalu terang penuh 250ms kemudian (terasa telat/tidak pas). Mode
+// kata-per-kata tidak dimajukan: nyalanya mengikuti waktu tiap kata.
+private const val LYRICS_LINE_HIGHLIGHT_LEAD_MS = 250L
+
 // Blur per jarak dari baris aktif, nilai BitChord persis.
 private val LYRICS_BLUR_FALLOFF_DP = floatArrayOf(0f, 1f, 1f, 1.7f, 2.4f)
 
@@ -458,7 +465,9 @@ fun ExperimentalLyrics(
             val lyricsOffset = currentSong?.song?.lyricsOffset ?: 0
             val effectivePosition = position + lyricsOffset
             
-            val initialActiveIndices = findActiveLineIndices(lines, effectivePosition)
+            val highlightLeadMs = if (hasWordTimings) 0L else LYRICS_LINE_HIGHLIGHT_LEAD_MS
+            val initialActiveIndices =
+                findActiveLineIndices(lines, effectivePosition + highlightLeadMs)
             val leadMs = lyricsScrollLeadMs(lines, effectivePosition)
             val scrollActiveIndicesRaw = findActiveLineIndices(lines, effectivePosition + leadMs)
             
