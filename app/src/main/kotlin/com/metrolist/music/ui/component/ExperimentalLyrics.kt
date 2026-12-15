@@ -580,8 +580,16 @@ fun ExperimentalLyrics(
     var flingJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val velocityTracker = remember { VelocityTracker() }
     val decayAnimSpec = remember { exponentialDecay<Float>(frictionMultiplier = 1.8f) }
-    val itemHeights = remember(lyrics, mergedLyricsList) { mutableStateMapOf<Int, Int>() }
-    var isInitialLayout by remember(lyrics, mergedLyricsList) { mutableStateOf(true) }
+    // Tinggi baris dan status layout awal di-key ke LAGU, bukan ke teks
+    // lirik: ganti provider di lagu yang sama tidak boleh mengosongkan
+    // tinggi terukur dan menyalakan lagi mode lompat-tanpa-animasi
+    // (isInitialLayout), karena itu yang bikin transisi lirik ngeskip/
+    // loncat setelah cari lirik dan gonta-ganti provider. Tinggi lama
+    // dipakai sebagai perkiraan sampai baris provider baru terukur,
+    // lalu posisi menyesuaikan dengan geser halus. Lagu berganti atau
+    // lirik dibuka ulang: layout awal snap seperti sebelumnya.
+    val itemHeights = remember(mediaMetadata?.id) { mutableStateMapOf<Int, Int>() }
+    var isInitialLayout by remember(mediaMetadata?.id, showLyrics) { mutableStateOf(true) }
 
     // Dipindah ke sini (dulu di atas, sebelum itemHeights dideklarasi) supaya
     // saat terjemahan dimatikan tinggi baris ikut direset.
@@ -752,14 +760,19 @@ fun ExperimentalLyrics(
                     deferredCurrentLineIndex = liveLine
                     scrollTargetIndex = liveLine
                 }
-                isInitialLayout = true
-                snapshotFlow { 
-                    val h = itemHeights.toMap()
-                    val windowStart = (activeListIndex - 6).coerceAtLeast(0)
-                    val windowEnd = (activeListIndex + 8).coerceAtMost(mergedLyricsList.size - 1)
-                    (windowStart..windowEnd).all { h.containsKey(it) } 
-                }.first { it }
-                isInitialLayout = false
+                // Snap hanya layout pertama lagu ini / saat lirik dibuka.
+                // Efek ini juga jalan saat provider lirik diganti di lagu
+                // yang sama; di situ daftar harus bergeser halus ke baris
+                // aktif provider baru, bukan lompat tanpa animasi.
+                if (isInitialLayout) {
+                    snapshotFlow {
+                        val h = itemHeights.toMap()
+                        val windowStart = (activeListIndex - 6).coerceAtLeast(0)
+                        val windowEnd = (activeListIndex + 8).coerceAtMost(mergedLyricsList.size - 1)
+                        (windowStart..windowEnd).all { h.containsKey(it) }
+                    }.first { it }
+                    isInitialLayout = false
+                }
             }
         }
 
@@ -930,7 +943,14 @@ fun ExperimentalLyrics(
 
                 mergedLyricsList.forEachIndexed { listIndex, listItem ->
                     if (listIndex !in visibleRange) return@forEachIndexed
-                    key(listItem) {
+                    // Key per posisi daftar, bukan per isi baris: ganti
+                    // provider mengganti semua isi baris, dan key isi
+                    // membuat animasi geser tiap baris mulai lagi dari
+                    // posisi akhir (loncat). Key posisi mempertahankan
+                    // animasi gesernya, jadi daftar meluncur halus ke
+                    // posisi provider baru. Lagu berganti tetap snap
+                    // lewat isInitialLayout.
+                    key(listIndex) {
                         val targetOffset = anchorY + positions.getOrDefault(listIndex, (listIndex - activeListIndex) * lineHeightPx)
                         val frozenOffset = remember { mutableFloatStateOf(targetOffset) }
                         LaunchedEffect(isAutoScrollEnabled, targetOffset, isInitialLayout) {
