@@ -28,7 +28,6 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
-import com.metrolist.music.ui.theme.staticGlassBackground
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,7 +67,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalFocusManager
@@ -211,7 +209,6 @@ fun BottomSheetMenu(
     state: MenuState,
     hazeState: HazeState? = null,
     background: Color = MaterialTheme.colorScheme.surface,
-    staticGlassBitmap: ImageBitmap? = null,
 ) {
     val focusManager = LocalFocusManager.current
     var lastContent by remember { mutableStateOf(state.content) }
@@ -296,18 +293,9 @@ fun BottomSheetMenu(
                     .clip(shape)
                     .then(
                         if (dark && Build.VERSION.SDK_INT < 32) {
-                            // SDK < 32: bitmap wallpaper buram statis (bias
-                            // bawah, posisi sheet), tint sama kayak style
-                            // Haze. Dihitung sekali saat wallpaper berubah,
-                            // bukan per frame/drag. Bitmap null jatuh ke
-                            // scrim fallback.
-                            Modifier.staticGlassBackground(
-                                bitmap = staticGlassBitmap,
-                                tint = Color(0xFF12141C).copy(alpha = 0.80f),
-                                fallbackTint = Color(0xFF12141C).copy(alpha = 0.80f),
-                                verticalBias = 1f,
-                                highlight = Color.White.copy(alpha = 0.06f),
-                            )
+                            // SDK < 32: tint hitam opacity tinggi saja,
+                            // tanpa decode/blur wallpaper.
+                            Modifier.background(Color(0xFF12141C).copy(alpha = 0.80f))
                         } else if (dark && hazeState != null) {
                             Modifier.hazeBlur(input = HazeInput.Sources(hazeState), style = glassStyle)
                         } else if (dark) {

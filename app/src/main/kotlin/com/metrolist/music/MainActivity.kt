@@ -228,8 +228,6 @@ import com.metrolist.music.ui.theme.ColorSaver
 import com.metrolist.music.ui.theme.DefaultThemeColor
 import com.metrolist.music.ui.theme.MetrolistTheme
 import com.metrolist.music.ui.theme.LiquidGradientBackground
-import com.metrolist.music.ui.theme.rememberStaticGlassBitmap
-import com.metrolist.music.ui.theme.staticGlassBackground
 import com.metrolist.music.ui.theme.extractThemeColor
 import com.metrolist.music.ui.utils.appBarScrollBehavior
 import com.metrolist.music.ui.utils.resetHeightOffset
@@ -813,9 +811,8 @@ class MainActivity : FragmentActivity() {
         // 30fps di semua layar. Di SDK 31 Haze me-recapture sumber pada
         // SETIAP perubahan snapshot state di aplikasi. BitChord juga
         // hanya mengaktifkan glass di SDK 31+ dengan renderer sendiri.
-        // Di bawah 32: kaca buram STATIS (bitmap wallpaper di-blur sekali,
-        // lihat StaticGlass.kt) + recording sumber dimatikan total.
-        // Radius/tint/alpha tidak diubah; di SDK 32+ tampilan sama persis.
+        // Di bawah 32: tint hitam opacity tinggi tanpa blur + recording
+        // sumber dimatikan total. Di SDK 32+ tampilan sama persis.
         val hazeLiveBlur = Build.VERSION.SDK_INT >= 32
         // State blur Haze buat nav bar kaca: sumber blur = wallpaper + isi layar.
         val hazeState = rememberHazeState()
@@ -867,16 +864,6 @@ class MainActivity : FragmentActivity() {
         // Kegelapan & buram wallpaper dari slider di Tema (0-100, 0 = normal).
         val wallpaperDim by rememberPreference(WallpaperDimKey, defaultValue = 0)
         val wallpaperBlur by rememberPreference(WallpaperBlurKey, defaultValue = 0)
-        // Bitmap kaca buram statis buat pil nav/top bar/menu di SDK < 32.
-        // Di SDK 32+ tidak dihitung sama sekali (blur hidup Haze).
-        val staticGlassBitmap =
-            rememberStaticGlassBitmap(
-                wallpaperRes = wallpaperRes,
-                customWallpaperFile = customWallpaperFile,
-                dim = wallpaperDim,
-                enabled = !hazeLiveBlur,
-            )
-
         MetrolistTheme(
             darkTheme = useDarkTheme,
             pureBlack = pureBlack,
@@ -1426,14 +1413,11 @@ class MainActivity : FragmentActivity() {
                                                             style = topBarHazeStyle,
                                                         )
                                                     } else {
-                                                        // SDK < 32: bitmap wallpaper
-                                                        // buram statis (bias atas),
-                                                        // tint sama kayak style Haze.
-                                                        Modifier.staticGlassBackground(
-                                                            bitmap = staticGlassBitmap,
-                                                            tint = Color(0xFF2A2E36).copy(alpha = 0.72f),
-                                                            fallbackTint = Color(0xFF2A2E36).copy(alpha = 0.72f),
-                                                            verticalBias = 0f,
+                                                        // SDK < 32: tint hitam
+                                                        // opacity tinggi saja,
+                                                        // tanpa blur wallpaper.
+                                                        Modifier.background(
+                                                            Color(0xFF2A2E36).copy(alpha = 0.72f),
                                                         )
                                                     },
                                                 )
@@ -1541,7 +1525,6 @@ class MainActivity : FragmentActivity() {
                                         slimNav = slimNav,
                                         glass = liquidBackgroundEnabled,
                                         hazeState = hazeState,
-                                        staticGlassBitmap = staticGlassBitmap,
                                         onSearchLongClick = onSearchLongClick,
                                         onHomeLongHold = { showAccountDialog = true },
                                         modifier =
@@ -1714,7 +1697,6 @@ class MainActivity : FragmentActivity() {
                         BottomSheetMenu(
                             state = LocalMenuState.current,
                             hazeState = if (playerBottomSheetState.isExpanded) playerHazeState else hazeState,
-                            staticGlassBitmap = staticGlassBitmap,
                         )
                     }
 
