@@ -1110,9 +1110,15 @@ class MainActivity : FragmentActivity() {
                         ?: remember { mutableStateOf(false) }
                 val playerReady by playerReadyState
                 // Player sheet hanya dipasang kalau benar-benar ada lagu (mencegah sheet kosong yang bisa di-expand)
-                val hasActiveMedia =
-                    playerConnection?.mediaMetadata
-                        ?.collectAsStateWithLifecycle()?.value != null
+                // Boolean turunan: membaca mediaMetadata langsung di scope
+                // root ini membuat SELURUH pohon (Scaffold, NavHost, player)
+                // recompose tiap ganti lagu / tap lagu, padahal yang dipakai
+                // cuma ada/tidaknya lagu.
+                val mediaMetadataState =
+                    playerConnection?.mediaMetadata?.collectAsStateWithLifecycle()
+                val hasActiveMedia by remember(mediaMetadataState) {
+                    derivedStateOf { mediaMetadataState?.value != null }
+                }
                 val activePlayerConnection =
                     if (playerReady && hasActiveMedia) playerConnection else null
 
@@ -1280,11 +1286,11 @@ class MainActivity : FragmentActivity() {
                 var showAccountDialog by remember { mutableStateOf(false) }
 
                 val pauseListenHistory by rememberPreference(PauseListenHistoryKey, defaultValue = false)
-                val eventCount by database.eventCount().collectAsStateWithLifecycle(initialValue = 0)
-                val showHistoryButton =
-                    remember(pauseListenHistory, eventCount) {
-                        !(pauseListenHistory && eventCount == 0)
-                    }
+                val eventCountState =
+                    database.eventCount().collectAsStateWithLifecycle(initialValue = 0)
+                val showHistoryButton by remember(pauseListenHistory, eventCountState) {
+                    derivedStateOf { !(pauseListenHistory && eventCountState.value == 0) }
+                }
 
                 val baseBg =
                     if (liquidBackgroundEnabled) {
