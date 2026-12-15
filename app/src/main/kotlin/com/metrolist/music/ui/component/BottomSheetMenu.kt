@@ -303,7 +303,7 @@ fun BottomSheetMenu(
                             // scrim fallback.
                             Modifier.staticGlassBackground(
                                 bitmap = staticGlassBitmap,
-                                tint = Color(0xFF12141C).copy(alpha = 0.60f),
+                                tint = Color(0xFF12141C).copy(alpha = 0.80f),
                                 fallbackTint = Color(0xFF12141C).copy(alpha = 0.80f),
                                 verticalBias = 1f,
                                 highlight = Color.White.copy(alpha = 0.06f),

@@ -1431,7 +1431,7 @@ class MainActivity : FragmentActivity() {
                                                         // tint sama kayak style Haze.
                                                         Modifier.staticGlassBackground(
                                                             bitmap = staticGlassBitmap,
-                                                            tint = Color(0xFF2A2E36).copy(alpha = 0.45f),
+                                                            tint = Color(0xFF2A2E36).copy(alpha = 0.72f),
                                                             fallbackTint = Color(0xFF2A2E36).copy(alpha = 0.72f),
                                                             verticalBias = 0f,
                                                         )
