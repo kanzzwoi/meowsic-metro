@@ -2305,7 +2305,8 @@ fun BottomSheetPlayer(
                                     onCollapse = { state.collapseSoft() },
                                 )
                             }
-                            // Pre-warm di dalam Box artwork/lirik sebagai
+                        }
+                        // Pre-warm di dalam Box artwork/lirik sebagai
                             // overlay matchParentSize yang diukur tapi tidak
                             // ditempatkan. JANGAN taruh di Column dengan
                             // fillMaxSize: fillMaxSize di luar layout{}
@@ -2328,7 +2329,6 @@ fun BottomSheetPlayer(
                                     )
                                 }
                             }
-                        }
                     }
 
                     // Baris lirik aktif ala Metrolist v14, di antara artwork dan
