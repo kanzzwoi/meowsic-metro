@@ -409,6 +409,20 @@ fun BottomSheetPlayer(
     // di tengah transisi tombol lirik. Mode thumbnail bawah area liriknya
     // lebih tinggi dari mode thumbnail atas, jadi frame pertamanya lebih
     // berat dan gerakannya terasa patah-patah.
+    // Pre-warm konten full player: compose + layout sekali di latar
+    // (tidak ditempatkan) setelah miniplayer settle, supaya frame
+    // pertama animasi expand tidak membayar compose seluruh player
+    // (shared element, carousel artwork, kontrol, pil antrean) di
+    // tengah gerakan. Jeda 700ms supaya tidak berebut frame dengan
+    // animasi munculnya miniplayer pas lagu diketuk.
+    var playerContentPrewarmed by remember { mutableStateOf(false) }
+    LaunchedEffect(state.isCollapsed) {
+        if (state.isCollapsed && !playerContentPrewarmed) {
+            delay(700)
+            playerContentPrewarmed = true
+        }
+    }
+
     var lyricsPrewarmed by remember(mediaMetadata?.id) { mutableStateOf(false) }
     LaunchedEffect(state.isExpanded, mediaMetadata?.id, showInlineLyrics) {
         if (state.isExpanded && !showInlineLyrics && !lyricsPrewarmed) {
@@ -1250,6 +1264,7 @@ fun BottomSheetPlayer(
             } else {
                 null
             },
+        preserveContentWhenCollapsed = playerContentPrewarmed,
         collapsedContent = {
             MiniPlayer(
                 positionState = positionState,
@@ -1749,7 +1764,11 @@ fun BottomSheetPlayer(
                             },
                             modifier = Modifier.padding(horizontal = PlayerHorizontalPadding),
                             colors = PlayerSliderColors.getSliderColors(textButtonColor, playerBackground, useDarkTheme),
-                            isPlaying = effectiveIsPlaying,
+                            // Loop gelombang per-frame hanya saat player
+                            // terbuka penuh: konten sekarang ter-pre-warm
+                            // saat collapsed, loop-nya tidak boleh jalan
+                            // di latar selama home di-scroll.
+                            isPlaying = effectiveIsPlaying && state.isExpanded,
                         )
                     } else {
                         WavySlider(
