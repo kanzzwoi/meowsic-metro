@@ -637,7 +637,16 @@ fun ExperimentalLyrics(
         // Use a more permissive fallback for constraints to prevent "locks" if items are not measured yet
         val constraintLineHeightPx = with(density) { 120.dp.toPx() }
 
-        val positions = remember(itemHeights.toMap(), activeListIndex, mergedLyricsList) {
+        // Snapshot tinggi baris lewat derivedStateOf: sebelumnya
+        // itemHeights.toMap() dipanggil 3x di key remember pada SETIAP
+        // recompose (salin map + bandingkan isi), padahal tinggi hanya
+        // berubah saat baris terukur. Sekarang salinan hanya dibuat
+        // saat ada tinggi yang benar-benar berubah.
+        val itemHeightsSnapshot by remember(itemHeights) {
+            derivedStateOf { itemHeights.toMap() }
+        }
+
+        val positions = remember(itemHeightsSnapshot, activeListIndex, mergedLyricsList) {
             val map = mutableMapOf<Int, Float>()
             if (activeListIndex == -1 || mergedLyricsList.isEmpty()) return@remember map
             
@@ -662,7 +671,7 @@ fun ExperimentalLyrics(
             map
         }
 
-        val minOffset = remember(itemHeights.toMap(), mergedLyricsList, activeListIndex, anchorY) {
+        val minOffset = remember(itemHeightsSnapshot, mergedLyricsList, activeListIndex, anchorY) {
             if (mergedLyricsList.isEmpty() || activeListIndex == -1) return@remember 0f
             val totalBelow = (activeListIndex until mergedLyricsList.size - 1).sumOf { i ->
                 val currentItem = mergedLyricsList[i]
@@ -676,7 +685,7 @@ fun ExperimentalLyrics(
             with(density) { 100.dp.toPx() } - anchorY - totalBelow - lastHeight
         }
 
-        val maxOffset = remember(itemHeights.toMap(), mergedLyricsList, activeListIndex, maxHeightPx, anchorY) {
+        val maxOffset = remember(itemHeightsSnapshot, mergedLyricsList, activeListIndex, maxHeightPx, anchorY) {
             if (mergedLyricsList.isEmpty() || activeListIndex == -1) return@remember 0f
             val totalAbove = (0 until activeListIndex).sumOf { i ->
                 val item = mergedLyricsList[i]
