@@ -5,6 +5,7 @@
 
 package com.metrolist.music.ui.component
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -349,13 +350,16 @@ private fun GlassNavBarContainer(
     val density = LocalDensity.current
     val systemBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
 
-    // Style blur nav bar: blur beneran (Haze). blurEnabled(true) wajib karena
-    // di Android 11 ke bawah blur mati secara default dan cuma diganti scrim;
-    // dengan ini Haze memakai jalur RenderScript di HP lama. Kalau blur nggak
-    // tersedia, fallback-nya tint gelap yang sama kayak pil kaca sebelumnya.
+    // Style blur nav bar: blur beneran (Haze) hanya di SDK 32+. Di SDK
+    // <=30 blurEnabled(true) memaksa RenderScript eksperimental yang
+    // dihitung ulang tiap frame scroll (biaya terbesar di HP Android 10,
+    // rasa 30fps di semua layar); di SDK 31 Haze me-recapture sumber
+    // pada setiap perubahan snapshot state. Di bawah 32 dipakai scrim
+    // fallback tint gelap yang sama kayak pil kaca sebelumnya.
+    // Radius/tint/alpha tidak diubah.
     val navHazeStyle = remember {
         HazeBlurStyle {
-            blurEnabled(true)
+            blurEnabled(Build.VERSION.SDK_INT >= 32)
             blurRadius(18.dp)
             noiseFactor(0f)
             backgroundColor(Color(0xFF2A2E36).copy(alpha = 0.45f))

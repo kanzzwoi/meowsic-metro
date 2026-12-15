@@ -803,6 +803,18 @@ class MainActivity : FragmentActivity() {
         }
 
         val liquidBackgroundEnabled by rememberPreference(LiquidBackgroundKey, defaultValue = true)
+        // Blur hidup Haze hanya di Android 12L+ (SDK 32+). Di SDK <=30
+        // blurEnabled(true) memaksa jalur RenderScript eksperimental:
+        // dua blur (pil nav + top bar) di atas konten scroll full-screen
+        // dihitung ulang tiap frame scroll dan tertinggal satu frame —
+        // itu biaya per-frame terbesar di HP Android 10 dan bikin rasa
+        // 30fps di semua layar. Di SDK 31 Haze me-recapture sumber pada
+        // SETIAP perubahan snapshot state di aplikasi. BitChord juga
+        // hanya mengaktifkan glass di SDK 31+ dengan renderer sendiri.
+        // Di bawah 32: scrim fallback yang sudah didesain di style
+        // (fallbackColorEffect) + recording sumber dimatikan total.
+        // Radius/tint/alpha tidak diubah; di SDK 32+ tampilan sama persis.
+        val hazeLiveBlur = Build.VERSION.SDK_INT >= 32
         // State blur Haze buat nav bar kaca: sumber blur = wallpaper + isi layar.
         val hazeState = rememberHazeState()
         // State blur khusus player: menu di atas full player harus mem-blur
@@ -815,7 +827,7 @@ class MainActivity : FragmentActivity() {
         // nggak nembus dan nggak perlu blok hitam solid.
         val topBarHazeStyle = remember {
             HazeBlurStyle {
-                blurEnabled(true)
+                blurEnabled(hazeLiveBlur)
                 blurRadius(18.dp)
                 noiseFactor(0f)
                 backgroundColor(Color(0xFF2A2E36).copy(alpha = 0.45f))
@@ -923,7 +935,7 @@ class MainActivity : FragmentActivity() {
                     // selama animasi buka/tutup sumber tetap hidup dan
                     // blur pil nav/top bar tidak berubah tampilannya.
                     modifier =
-                        if (playerExpandedForHaze) {
+                        if (playerExpandedForHaze || !hazeLiveBlur) {
                             Modifier.fillMaxSize()
                         } else {
                             Modifier.fillMaxSize().hazeSource(hazeState)
@@ -1487,7 +1499,7 @@ class MainActivity : FragmentActivity() {
                                             state = playerBottomSheetState,
                                             navController = navController,
                                             modifier =
-                                                if (playerBottomSheetState.isExpanded) {
+                                                if (hazeLiveBlur && playerBottomSheetState.isExpanded) {
                                                     Modifier.hazeSource(playerHazeState)
                                                 } else {
                                                     Modifier
@@ -1557,7 +1569,7 @@ class MainActivity : FragmentActivity() {
                                             state = playerBottomSheetState,
                                             navController = navController,
                                             modifier =
-                                                if (playerBottomSheetState.isExpanded) {
+                                                if (hazeLiveBlur && playerBottomSheetState.isExpanded) {
                                                     Modifier.hazeSource(playerHazeState)
                                                 } else {
                                                     Modifier
@@ -1633,7 +1645,7 @@ class MainActivity : FragmentActivity() {
                             }
                             Box(
                                 Modifier.weight(1f).then(
-                                    if (isLoginRoute || playerBottomSheetState.isExpanded) {
+                                    if (isLoginRoute || !hazeLiveBlur || playerBottomSheetState.isExpanded) {
                                         Modifier
                                     } else {
                                         Modifier.hazeSource(hazeState)

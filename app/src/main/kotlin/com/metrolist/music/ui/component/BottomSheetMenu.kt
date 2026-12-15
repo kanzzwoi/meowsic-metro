@@ -225,7 +225,7 @@ fun BottomSheetMenu(
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val glassStyle = remember(dark) {
         HazeBlurStyle {
-            blurEnabled(true)
+            blurEnabled(Build.VERSION.SDK_INT >= 32)
             blurRadius(24.dp)
             noiseFactor(0f)
             backgroundColor(Color(0xFF12141C).copy(alpha = 0.60f))
