@@ -71,6 +71,19 @@ object LyricsTranslationHelper {
     private var translationJob: kotlinx.coroutines.Job? = null
     private var isCompositionActive = true
 
+    // Job terjemahan jalan di scope sendiri, bukan scope composable:
+    // menutup lirik di tengah proses sebelumnya membatalkan job dan
+    // hasilnya tidak pernah tersimpan, jadi terjemahan terasa "ke-reset"
+    // tiap dibuka lagi. Sekarang prosesnya selesai dan tersimpan ke DB
+    // walau lirik ditutup.
+    private val translationScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    // Lagu yang terjemahannya sedang ditampilkan. Hasil terjemahan lagu
+    // lama yang selesai belakangan tetap disimpan ke DB, tapi tidak boleh
+    // menyalakan toggle/status untuk lagu yang sekarang tampil.
+    @Volatile
+    private var latestTranslationSongId: String? = null
+
     // Cache translations in memory to avoid redundant API calls during a session
     private val translationCache = ConcurrentHashMap<String, List<String>>()
 
@@ -154,7 +167,9 @@ object LyricsTranslationHelper {
     }
 
     fun cancelTranslation() {
-        translationJob?.cancel()
+        // Sengaja TIDAK membatalkan job: terjemahan yang sedang jalan
+        // harus selesai dan tersimpan walau view lirik ditutup. Yang
+        // dibersihkan hanya status chip yang bisa nyangkut.
         // View lirik sudah tidak ada: reset juga status Success supaya
         // chip "Lirik diterjemahkan" tidak beku. Sebelumnya hanya
         // Translating yang di-reset, jadi kalau job ke-cancel di dalam
@@ -245,10 +260,16 @@ object LyricsTranslationHelper {
             return
         }
         
+        latestTranslationSongId = lyricsEntity.id
         val translatedLines = lyricsEntity.translatedLyrics.split("\n")
         val nonEmptyEntries = lyrics.filter { it.text.isNotBlank() }
-        
-        if (translatedLines.size >= nonEmptyEntries.size) {
+
+        // Terapkan sebanyak yang ada. Sebelumnya kalau jumlah baris
+        // terjemahan lebih sedikit dari baris lirik sekarang (mis. lirik
+        // di-upgrade ke versi per kata dengan baris background tambahan),
+        // terjemahan tersimpan tidak dipasang sama sekali dan terlihat
+        // hilang padahal ada di DB.
+        if (translatedLines.isNotEmpty()) {
             var transIndex = 0
             var applied = false
             lyrics.forEach { entry ->
@@ -303,15 +324,17 @@ object LyricsTranslationHelper {
         database: MusicDatabase? = null,
         systemPrompt: String = "",
         source: TranslationSource = TranslationSource.AI,
+        lyricsEntity: LyricsEntity? = null,
     ) {
         translationJob?.cancel()
+        latestTranslationSongId = songId.ifBlank { null }
         _status.value = TranslationStatus.Translating
 
         // Clear existing translations to indicate re-translation
         lyrics.forEach { it.translatedTextFlow.value = null }
 
         translationJob =
-            scope.launch(Dispatchers.IO) {
+            translationScope.launch {
                 try {
                     // Validate inputs — provider gratis (Google/DeepLFree/KNZAPI) tidak butuh key
                     val effectiveApiKey = if (provider == "DeepL") deeplApiKey else apiKey
@@ -367,10 +390,15 @@ object LyricsTranslationHelper {
                         if (songId.isNotBlank() && database != null) {
                             try {
                                 val currentLyrics = database.lyrics(songId).first()
-                                if (currentLyrics != null && currentLyrics.translatedLyrics.isNullOrBlank()) {
+                                // Lirik transient (YouTube Music/Subtitle)
+                                // tidak punya baris DB: simpan memakai
+                                // entity yang sedang tampil, kalau tidak
+                                // terjemahannya tidak pernah tersimpan.
+                                val baseLyrics = currentLyrics ?: lyricsEntity?.takeIf { it.id == songId }
+                                if (baseLyrics != null && baseLyrics.translatedLyrics.isNullOrBlank()) {
                                     database.query {
                                         upsert(
-                                            currentLyrics.copy(
+                                            baseLyrics.copy(
                                                 translatedLyrics = cachedTranslations.joinToString("\n"),
                                                 translationLanguage = targetLanguage,
                                                 translationMode = mode,
@@ -530,10 +558,11 @@ object LyricsTranslationHelper {
 
                     result
                         .onSuccess { translatedLines ->
-                            // Check if composition is still active before updating state
-                            if (!isCompositionActive) {
-                                return@onSuccess
-                            }
+                            // View lirik boleh sudah ditutup: hasil tetap
+                            // di-cache + disimpan ke DB. Hanya status UI
+                            // yang dijaga supaya tidak menyalakan toggle
+                            // lagu lain.
+                            val isLatestSong = songId.isBlank() || latestTranslationSongId == songId
 
                             // Cache the translations
                             val cacheKey = getCacheKey(fullText, mode, targetLanguage, systemPrompt)
@@ -549,10 +578,11 @@ object LyricsTranslationHelper {
                             if (songId.isNotBlank() && database != null) {
                                 try {
                                     val currentLyrics = database.lyrics(songId).first()
-                                    if (currentLyrics != null) {
+                                    val baseLyrics = currentLyrics ?: lyricsEntity?.takeIf { it.id == songId }
+                                    if (baseLyrics != null) {
                                         database.query {
                                             upsert(
-                                                currentLyrics.copy(
+                                                baseLyrics.copy(
                                                     translatedLyrics = translatedLines.joinToString("\n"),
                                                     translationLanguage = targetLanguage,
                                                     translationMode = mode,
@@ -579,9 +609,11 @@ object LyricsTranslationHelper {
                                             applied = true
                                         }
                                     }
-                                    _hasActiveTranslations.value = applied
-                                    _activeTranslationSource.value = if (applied) source else null
-                                    _status.value = TranslationStatus.Success
+                                    if (isLatestSong) {
+                                        _hasActiveTranslations.value = applied
+                                        _activeTranslationSource.value = if (applied) source else null
+                                        _status.value = TranslationStatus.Success
+                                    }
                                 }
 
                                 translatedLines.size < expectedCount -> {
@@ -594,9 +626,11 @@ object LyricsTranslationHelper {
                                             applied = true
                                         }
                                     }
-                                    _hasActiveTranslations.value = applied
-                                    _activeTranslationSource.value = if (applied) source else null
-                                    _status.value = TranslationStatus.Success
+                                    if (isLatestSong) {
+                                        _hasActiveTranslations.value = applied
+                                        _activeTranslationSource.value = if (applied) source else null
+                                        _status.value = TranslationStatus.Success
+                                    }
                                 }
                             }
 
