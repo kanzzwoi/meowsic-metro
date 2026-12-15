@@ -17,16 +17,11 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.BoundsTransform
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -231,7 +226,7 @@ import com.metrolist.music.constants.SleepTimerFadeOutKey
 import com.metrolist.music.constants.SleepTimerStopAfterCurrentSongKey
 
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BottomSheetPlayer(
     state: BottomSheetState,
@@ -262,11 +257,6 @@ fun BottomSheetPlayer(
         mutableStateOf(false)
     }
 
-    // Arah transisi lirik terakhir. Masuk lirik: shared element artwork
-    // mengecil ke baris judul. Keluar lirik: persis versi GitHub lama,
-    // crossfade polos tanpa shared element kecil->besar.
-    var lyricsExitTransition by remember { mutableStateOf(false) }
-
     // Tahan pre-warm lirik selama crossfade keluar berjalan. Tanpa ini,
     // pre-warm langsung compose InlineLyricsView kedua (tersembunyi) di
     // frame yang sama saat lirik asli masih fade keluar, jadi transisi
@@ -278,21 +268,6 @@ fun BottomSheetPlayer(
             lyricsPrewarmHeld = false
         }
     }
-
-    // Setelah crossfade keluar selesai, kembalikan flag arah ke false
-    // supaya artwork besar memakai shared element lagi selagi diam di
-    // full player. Shared element butuh bounds awal yang sudah
-    // terdaftar sebelum transisi masuk dimulai; kalau modifier-nya baru
-    // muncul di frame yang sama saat lirik dibuka, transisi masuk
-    // berikutnya jatuh jadi fade polos (masuk pertama smooth, masuk
-    // kedua dan seterusnya fade).
-    LaunchedEffect(lyricsExitTransition) {
-        if (lyricsExitTransition) {
-            delay(450)
-            lyricsExitTransition = false
-        }
-    }
-
 
     var isFullScreen by rememberSaveable {
         mutableStateOf(false)
@@ -1277,23 +1252,12 @@ fun BottomSheetPlayer(
             )
         },
     ) {
-        // Shared element ala Metrolist: artwork besar dan thumbnail kecil di
-        // baris judul adalah elemen yang sama, jadi saat tombol lirik
-        // ditekan artwork mengecil sambil bergerak ke baris judul —
-        // ke bawah pada mode bawaan, ke atas pada mode thumbnail di atas,
-        // mengikuti posisi baris judulnya. Tanpa ini keduanya crossfade
-        // terpisah dan gerakannya terasa patah-patah.
-        SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
-        val sharedTransitionScope = this
-        val albumArtBoundsTransform =
-            remember {
-                BoundsTransform { _, _ ->
-                    spring(
-                        stiffness = Spring.StiffnessMediumLow,
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                    )
-                }
-            }
+        // Masuk/keluar lirik: crossfade polos artwork <-> lirik.
+        // Animasi artwork mengecil ke thumbnail baris judul dicabut
+        // (keputusan Kanz 2026-12-15: yang penting smooth, geser/fade
+        // biasa tidak apa-apa) — animasi itu yang bikin transisi masuk
+        // lirik patah-patah di HP kentang.
+        Box(modifier = Modifier.fillMaxSize()) {
 
         // Baris thumbnail + judul + tombol kanan. Dipakai di bawah
         // (bawaan) atau di atas lirik (mode thumbnail di atas).
@@ -1309,43 +1273,17 @@ fun BottomSheetPlayer(
                 AnimatedVisibility(
                     visible = showInlineLyrics,
                     enter = expandHorizontally(clip = false) + fadeIn(),
-                    // Keluar lirik: lebar thumbnail kecil menyusut sambil
-                    // fade (ukuran baris judul ikut bergerak halus, seperti
-                    // AnimatedContent versi GitHub lama). Ini bukan shared
-                    // element kecil->besar: artwork besar crossfade polos
-                    // dan modifier shared-nya mati total saat keluar.
-                    // Fade saja tanpa menyusut bikin judul snap geser
-                    // setelah animasi selesai.
+                    // Thumbnail kecil melebar/menyusut sambil fade supaya
+                    // judul bergeser halus, bukan snap.
                     exit = shrinkHorizontally(clip = false) + fadeOut(),
                     label = "ThumbnailAnimation",
                 ) {
-                    val animatedVisibilityScope = this
-                    // Mode thumbnail penuh: artwork besarnya adalah bleed
-                    // background, bukan kotak, jadi tidak ada pasangan
-                    // shared element — thumbnail kecil cukup fade biasa
-                    // (sama seperti Metrolist).
-                    val smallArtworkSharedModifier =
-                        if (isFullThumbnail || lyricsExitTransition) {
-                            Modifier
-                        } else {
-                            with(sharedTransitionScope) {
-                                Modifier.sharedElement(
-                                    sharedContentState =
-                                        rememberSharedContentState("player_album_art"),
-                                    animatedVisibilityScope = animatedVisibilityScope,
-                                    boundsTransform = albumArtBoundsTransform,
-                                    clipInOverlayDuringTransition =
-                                        OverlayClip(
-                                            RoundedCornerShape(ThumbnailCornerRadius),
-                                        ),
-                                )
-                            }
-                        }
+                    val smallArtworkModifier = Modifier
                     Row {
                         if (hidePlayerThumbnail) {
                             Box(
                                 modifier =
-                                    smallArtworkSharedModifier
+                                    smallArtworkModifier
                                         .size(if (isLandscape) 48.dp else 56.dp)
                                         .clip(RoundedCornerShape(ThumbnailCornerRadius))
                                         .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -1366,7 +1304,7 @@ fun BottomSheetPlayer(
                                 contentDescription = null,
                                 contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
                                 modifier =
-                                    smallArtworkSharedModifier
+                                    smallArtworkModifier
                                         .size(if (isLandscape) 48.dp else 56.dp)
                                         .clip(RoundedCornerShape(ThumbnailCornerRadius)),
                             )
@@ -2206,21 +2144,10 @@ fun BottomSheetPlayer(
                             AnimatedContent(
                                 targetState = showInlineLyrics,
                                 label = "Lyrics",
-                                // Ala Metrolist: lirik fade masuk 400ms
-                                // dengan jeda 90ms (artwork mengecil duluan
-                                // lewat shared element), artwork fade
-                                // keluar 400ms — tanpa scale, yang
-                                // me-raster ulang konten lirik berat tiap
-                                // frame dan bikin patah.
+                                // Crossfade polos 280ms dua arah.
                                 transitionSpec = {
-                                    if (targetState) {
-                                        fadeIn(animationSpec = tween(400, delayMillis = 90))
-                                            .togetherWith(fadeOut(animationSpec = tween(400)))
-                                    } else {
-                                        // Keluar lirik persis versi GitHub
-                                        // lama: crossfade polos.
-                                        fadeIn() togetherWith fadeOut()
-                                    }
+                                    fadeIn(animationSpec = tween(280))
+                                        .togetherWith(fadeOut(animationSpec = tween(280)))
                                 },
                             ) { showLyrics ->
                                 if (showLyrics) {
@@ -2230,24 +2157,9 @@ fun BottomSheetPlayer(
                                         positionProvider = { effectivePosition },
                                     )
                                 } else {
-                                    val animatedVisibilityScope = this
                                     Thumbnail(
                                         sliderPositionProvider = sliderPositionProvider,
-                                        artworkSharedModifier =
-                                            if (lyricsExitTransition) {
-                                                Modifier
-                                            } else with(sharedTransitionScope) {
-                                                Modifier.sharedElement(
-                                                    sharedContentState =
-                                                        rememberSharedContentState("player_album_art"),
-                                                    animatedVisibilityScope = animatedVisibilityScope,
-                                                    boundsTransform = albumArtBoundsTransform,
-                                                    clipInOverlayDuringTransition =
-                                                        OverlayClip(
-                                                            RoundedCornerShape(ThumbnailCornerRadius * 2),
-                                                        ),
-                                                )
-                                            },
+                                        artworkSharedModifier = Modifier,
                                         modifier = Modifier.animateContentSize(),
                                         isPlayerExpanded = isExpandedProvider,
                                         isLandscape = true,
@@ -2337,23 +2249,10 @@ fun BottomSheetPlayer(
                         AnimatedContent(
                             targetState = showInlineLyrics,
                             label = "Lyrics",
-                            // Ala Metrolist: lirik fade masuk 400ms
-                            // dengan jeda 90ms (artwork mengecil duluan
-                            // lewat shared element ke baris judul —
-                            // bawah, atau atas pada mode thumbnail di
-                            // atas), artwork fade keluar 400ms. Tanpa
-                            // scale: scale me-raster ulang konten lirik
-                            // berat tiap frame dan bikin patah.
+                            // Crossfade polos 280ms dua arah.
                             transitionSpec = {
-                                if (targetState) {
-                                    fadeIn(animationSpec = tween(400, delayMillis = 90))
-                                        .togetherWith(fadeOut(animationSpec = tween(400)))
-                                } else {
-                                    // Keluar lirik persis versi GitHub
-                                    // lama: crossfade polos, tanpa shared
-                                    // element kecil->besar.
-                                    fadeIn() togetherWith fadeOut()
-                                }
+                                fadeIn(animationSpec = tween(280))
+                                    .togetherWith(fadeOut(animationSpec = tween(280)))
                             },
                         ) { showLyrics ->
                             if (showLyrics) {
@@ -2363,26 +2262,9 @@ fun BottomSheetPlayer(
                                     positionProvider = { effectivePosition },
                                 )
                             } else {
-                                val animatedVisibilityScope = this
                                 Thumbnail(
                                     sliderPositionProvider = sliderPositionProvider,
-                                    artworkSharedModifier =
-                                        if (isFullThumbnail || lyricsExitTransition) {
-                                            Modifier
-                                        } else {
-                                            with(sharedTransitionScope) {
-                                                Modifier.sharedElement(
-                                                    sharedContentState =
-                                                        rememberSharedContentState("player_album_art"),
-                                                    animatedVisibilityScope = animatedVisibilityScope,
-                                                    boundsTransform = albumArtBoundsTransform,
-                                                    clipInOverlayDuringTransition =
-                                                        OverlayClip(
-                                                            RoundedCornerShape(ThumbnailCornerRadius * 2),
-                                                        ),
-                                                )
-                                            }
-                                        },
+                                    artworkSharedModifier = Modifier,
                                     modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
                                     isPlayerExpanded = isExpandedProvider,
                                     isListenTogetherGuest = isListenTogetherGuest,
@@ -2473,7 +2355,6 @@ fun BottomSheetPlayer(
                         showInlineLyrics = showInlineLyrics,
                         playerBackground = playerBackground,
                         onToggleLyrics = {
-                            lyricsExitTransition = showInlineLyrics
                             if (showInlineLyrics) {
                                 lyricsPrewarmHeld = true
                             }
