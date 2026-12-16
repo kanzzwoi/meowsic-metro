@@ -1509,18 +1509,35 @@ class MainActivity : FragmentActivity() {
                             // dan terdorong keluar layar.
                             val navBarTotalHeight = bottomInset + navPadding
 
+                            // Sumber blur player dipasang permanen (SDK 32+),
+                            // tidak dicopot-pasang mengikuti isExpanded:
+                            // mencopot/memasangnya di ujung animasi buka
+                            // player membuat node-nya dibuat ulang persis di
+                            // frame terakhir gerakan. Aman dipasang terus
+                            // karena Haze 2.1.0 hanya merekam sumber kalau
+                            // ada efek blur yang memintanya, dan satu-satunya
+                            // pemakai playerHazeState adalah menu yang hanya
+                            // ter-compose saat menu terbuka di atas player.
+                            // Di bawah SDK 32 tetap tanpa hazeSource, seperti
+                            // sebelumnya. Sumber wallpaper/NavHost tetap
+                            // bersyarat: pemakainya (pil nav + top bar)
+                            // selalu ter-compose, jadi membiarkannya terpasang
+                            // akan merekam dua layar penuh selama player
+                            // terbuka.
+                            val playerHazeModifier =
+                                if (hazeLiveBlur) {
+                                    Modifier.hazeSource(playerHazeState)
+                                } else {
+                                    Modifier
+                                }
+
                             if (!showRail && currentRoute != "wrapped" && !isLoginRoute) {
                                 Box {
                                     if (activePlayerConnection != null) {
                                         BottomSheetPlayer(
                                             state = playerBottomSheetState,
                                             navController = navController,
-                                            modifier =
-                                                if (hazeLiveBlur && playerBottomSheetState.isExpanded) {
-                                                    Modifier.hazeSource(playerHazeState)
-                                                } else {
-                                                    Modifier
-                                                },
+                                            modifier = playerHazeModifier,
                                             pureBlack = pureBlack,
                                         )
                                     }
@@ -1585,12 +1602,7 @@ class MainActivity : FragmentActivity() {
                                         BottomSheetPlayer(
                                             state = playerBottomSheetState,
                                             navController = navController,
-                                            modifier =
-                                                if (hazeLiveBlur && playerBottomSheetState.isExpanded) {
-                                                    Modifier.hazeSource(playerHazeState)
-                                                } else {
-                                                    Modifier
-                                                },
+                                            modifier = playerHazeModifier,
                                             pureBlack = pureBlack,
                                         )
                                     }
