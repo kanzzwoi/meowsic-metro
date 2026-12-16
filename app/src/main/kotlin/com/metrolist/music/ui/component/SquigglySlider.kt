@@ -107,6 +107,10 @@ fun SquigglySlider(
 
         var lastFrameTime = withFrameMillis { it }
         while (isActive) {
+            // Gelombang digambar ulang selang satu frame (~30fps):
+            // kecepatan geraknya sama karena dihitung dari waktu
+            // nyata, kerja gambarnya separuh.
+            delay(16)
             withFrameMillis { frameTimeMillis ->
                 val deltaTime = (frameTimeMillis - lastFrameTime) / 1000f
                 phaseOffset += deltaTime * phaseSpeed

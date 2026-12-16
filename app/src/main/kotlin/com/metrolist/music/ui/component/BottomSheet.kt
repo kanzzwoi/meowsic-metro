@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -81,6 +82,12 @@ fun BottomSheet(
     
     Box(
         modifier = modifier
+            .drawWithContent {
+                // Alpha background 0 saat collapsed/dismissed: jangan
+                // gambar lapis full-screen-nya sama sekali, komposit
+                // transparan tetap membebani GPU tiap frame scroll home.
+                if (state.progress > 0.1f) drawContent()
+            }
             .graphicsLayer {
                 // ModulateAlpha: alpha diterapkan per draw op, bukan
                 // me-render ulang seluruh layar ke offscreen layer tiap

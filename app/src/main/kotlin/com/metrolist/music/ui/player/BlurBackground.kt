@@ -128,7 +128,10 @@ fun BlurBackground(
         if (!isPlaying || !animated) return@LaunchedEffect
         val origin = withFrameMillis { it } - rotationTimeMs
         while (true) {
-            delay(50)
+            // Putaran periodenya 70-130 detik: gambar ulang tiap
+            // ~116ms warnanya tetap bergerak halus, kerja CPU/GPU
+            // hampir separuh dari tiap ~66ms.
+            delay(100)
             withFrameMillis { now -> rotationTimeMs = now - origin }
         }
     }
@@ -148,6 +151,9 @@ fun BlurBackground(
     Box(modifier = modifier.clipToBounds()) {
         if (animated) {
             currentBitmap?.let { bmp ->
+                // rotationTimeMs/crossfadeAlpha dibaca di fase gambar,
+                // bukan komposisi: update tiap ~116ms hanya menggambar
+                // ulang kanvas ini, tidak menyusun ulang BlurBackground.
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     liquidRenderer.draw(
                         scope = this,

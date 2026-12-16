@@ -383,7 +383,9 @@ internal class LiquidBackgroundRenderer {
         val height = scope.size.height
         if (width <= 0f || height <= 0f) return
 
-        val maxTargetDim = 128f
+        // 96 cukup: hasilnya di-blur berat lalu diperbesar ke layar,
+        // beda 128 tidak terlihat tapi blur CPU-nya lebih murah.
+        val maxTargetDim = 96f
         val aspect = width / height
         val scaledW: Int
         val scaledH: Int
@@ -395,7 +397,7 @@ internal class LiquidBackgroundRenderer {
             scaledH = maxTargetDim.roundToInt()
         }
 
-        val blurRadius = 20
+        val blurRadius = 15
         val saturation = 2.5f
 
         var current = cache

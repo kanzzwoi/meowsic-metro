@@ -1171,7 +1171,11 @@ fun BottomSheetPlayer(
                                     // menghidupkan lagi setelah dibekukan
                                     // di debug130).
                                     animated = true,
-                                    isPlaying = isPlaying,
+                                    // Rotasi hanya saat player tidak
+                                    // tertutup: saat collapsed di home,
+                                    // background ini alpha-nya 0, loop
+                                    // gambar ulangnya cuma membuang frame.
+                                    isPlaying = isPlaying && !state.isCollapsed && !state.isDismissed,
                                 )
                             }
                         }
