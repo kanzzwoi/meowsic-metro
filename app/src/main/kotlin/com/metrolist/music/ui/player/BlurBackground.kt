@@ -64,7 +64,9 @@ fun BlurBackground(
     isPlaying: Boolean = true,
 ) {
     val context = LocalContext.current
-    var bitmap by remember(songId, thumbnailUrl) { mutableStateOf<Bitmap?>(null) }
+    // Tanpa key lagu: bitmap lagu lama tetap tampil sampai bitmap lagu
+    // baru selesai dimuat, bukan kosong dulu tiap ganti lagu.
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     // Muat bitmap MENTAH setiap kali lagu berganti. Jalur statis yang
     // mem-blur-nya sendiri; jalur animasi butuh yang mentah karena
@@ -91,8 +93,23 @@ fun BlurBackground(
         bitmap = bmp
     }
 
-    // Jalur statis (mini player): blur sekali per lagu.
-    val blurredBitmap = remember(bitmap) { bitmap?.stackBlur(radius) }
+    // Jalur statis (mini player): blur sekali per lagu, dihitung di
+    // latar. Dulu stackBlur jalan sinkron di thread gambar tiap ganti
+    // lagu — dan tetap dihitung untuk jalur animasi full player yang
+    // hasilnya tidak dipakai sama sekali. Sekarang jalur animasi tidak
+    // menghitungnya, jalur statis menghitungnya di Dispatchers.Default.
+    // Bitmap buram lagu lama tetap tampil sampai yang baru siap.
+    var blurredBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(bitmap, animated, radius) {
+        if (animated) return@LaunchedEffect
+        val source = bitmap
+        blurredBitmap =
+            if (source == null) {
+                null
+            } else {
+                withContext(Dispatchers.Default) { source.stackBlur(radius) }
+            }
+    }
 
     // Crossfade antar lagu ala v14 (tween 1000ms): artwork lama digambar
     // di bawah artwork baru selama transisi.
