@@ -471,6 +471,19 @@ fun BottomSheetPlayer(
         // Lirik sudah ada (dari cache): langsung pakai, tanpa penukaran diam-diam —
         // kecuali toggle per kata nyala dan cache-nya cuma per baris (ala v14:
         // cache cuma dipakai kalau tingkat timingnya sudah sesuai).
+        // Parse lirik tersimpan untuk cek tingkat timing jangan di
+        // thread utama: jalan tiap ganti lagu, di frame yang sama
+        // dengan animasi ketuk lagu.
+        val cachedTimingOk =
+            cachedForCurrent == null ||
+                cachedForCurrent.isManualSelection ||
+                !preferWordSyncedLyrics ||
+                cachedForCurrent.lyrics == LyricsEntity.LYRICS_NOT_FOUND ||
+                withContext(Dispatchers.Default) {
+                    com.metrolist.music.lyrics.LyricsUtils.lyricsTimingKind(
+                        com.metrolist.music.lyrics.LyricsUtils.parseLyrics(cachedForCurrent.lyrics),
+                    ) >= com.metrolist.music.lyrics.LyricsTimingKind.WORD_SYNCED
+                }
         val cachedUsable = cachedForCurrent?.takeIf {
             // Baris "tidak ditemukan" yang terlanjur tersimpan (mis. dari
             // prefetch yang gagal) BUKAN cache yang valid: lagu harus
@@ -480,11 +493,7 @@ fun BottomSheetPlayer(
                 // tanpa ini, lirik per baris hasil pilihan (mis. LrcLib)
                 // dianggap belum cukup, lalu pencarian otomatis menimpanya
                 // dengan lirik per kata dari provider lain (mis. Unison).
-                (it.isManualSelection ||
-                    !preferWordSyncedLyrics ||
-                    com.metrolist.music.lyrics.LyricsUtils.lyricsTimingKind(
-                        com.metrolist.music.lyrics.LyricsUtils.parseLyrics(it.lyrics),
-                    ) >= com.metrolist.music.lyrics.LyricsTimingKind.WORD_SYNCED)
+                cachedTimingOk
         }
         if (cachedUsable != null) return@LaunchedEffect
 
@@ -1671,6 +1680,11 @@ fun BottomSheetPlayer(
 
             Spacer(Modifier.height(12.dp))
 
+            // Scope sendiri: posisi lagu berubah 10x/detik dan dibaca
+            // di sini (slider + teks waktu). Tanpa bungkus ini, seluruh
+            // controlsContent (baris judul, tombol-tombol) ikut disusun
+            // ulang 10x/detik selama full player terbuka.
+            Column {
             when (sliderStyle) {
                 SliderStyle.DEFAULT -> {
                     Slider(
@@ -1821,6 +1835,7 @@ fun BottomSheetPlayer(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
             }
 
             Spacer(Modifier.height(12.dp))
