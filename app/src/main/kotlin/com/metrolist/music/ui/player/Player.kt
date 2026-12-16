@@ -1141,9 +1141,17 @@ fun BottomSheetPlayer(
                 // player dibuka / lagu berganti — bukan saat tombol thumbnail
                 // penuh ditekan. Jadi pas toggle, bitmap sudah di memori dan
                 // bleed langsung dihitung tanpa nunggu load.
+                // Artwork layar penuh hanya dimuat/dihitung kalau mode
+                // thumbnail penuh memang dipakai. Sebelumnya bitmap
+                // seukuran layar di-decode dan bleed-nya dihitung tiap
+                // ganti lagu, lalu kanvasnya tetap digambar full-screen
+                // dengan alpha 0 di belakang background biasa — beban
+                // tetap di full player dan di frame ketuk lagu untuk
+                // fitur yang mungkin tidak pernah dibuka.
+                val bleedNeeded = isFullThumbnail || bleedAlpha > 0f
                 val fullscreenArtwork =
                     rememberFullscreenArtworkBitmap(
-                        thumbnailUrl = fullThumbnailUrl,
+                        thumbnailUrl = if (bleedNeeded) fullThumbnailUrl else null,
                         targetSize = IntSize(viewportPx.width, (viewportPx.height * 0.66f).roundToInt()),
                     )
                 when (playerBackground) {
@@ -1237,7 +1245,7 @@ fun BottomSheetPlayer(
                 // hilang mendadak. Background normal di atas tetap jadi
                 // lapisan bawah, jadi layar tidak pernah kosong selagi
                 // bleed dihitung.
-                if (!hidePlayerThumbnail && fullThumbnailUrl != null) {
+                if (!hidePlayerThumbnail && fullThumbnailUrl != null && bleedNeeded) {
                     Box(
                         modifier = Modifier.fillMaxSize().graphicsLayer { alpha = state.progress.coerceIn(0f, 1f) * bleedAlpha },
                     ) {
