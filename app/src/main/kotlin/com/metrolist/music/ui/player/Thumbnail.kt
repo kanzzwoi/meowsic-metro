@@ -54,7 +54,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -321,8 +320,11 @@ fun Thumbnail(
     Box(
         modifier = Modifier
             .graphicsLayer {
-                // Use hardware layer for entire Thumbnail to ensure smooth 120Hz animations
-                compositingStrategy = CompositingStrategy.Offscreen
+                // ModulateAlpha, bukan Offscreen: lapisan offscreen
+                // me-render ulang seluruh thumbnail ke buffer terpisah
+                // tiap isinya berubah (mahal di GPU lemah), padahal di
+                // sini tidak ada alpha/blend khusus yang membutuhkannya.
+                compositingStrategy = CompositingStrategy.ModulateAlpha
             }
     ) {
         // Error view
@@ -625,11 +627,16 @@ private fun ThumbnailItem(
     // Crossfade artwork kotak saat mode penuh: dipudarkan (bukan langsung
     // hilang) sementara bleed background dipudarkan masuk, jadi transisi
     // ke fullscreen mulus seperti Metrolist, bukan potongan kasar.
-    val artworkAlpha by animateFloatAsState(
+    // State, bukan delegate: nilainya dibaca di fase gambar saja,
+    // supaya pudar 350ms ini tidak menyusun ulang item tiap frame.
+    // Yang dibaca di komposisi hanya boolean turunannya (berubah
+    // sekali saat pudar selesai), untuk berhenti menggambar sampul.
+    val artworkAlpha = animateFloatAsState(
         targetValue = if (isFullThumbnail) 0f else 1f,
         animationSpec = tween(350),
         label = "artworkAlpha",
     )
+    val artworkVisible by remember { derivedStateOf { artworkAlpha.value > 0f } }
 
     Box(
         modifier = modifier
@@ -644,8 +651,10 @@ private fun ThumbnailItem(
                 }
             )
             .graphicsLayer {
-                // Render entire thumbnail item on separate hardware layer for smooth animations
-                compositingStrategy = CompositingStrategy.Offscreen
+                // ModulateAlpha, bukan Offscreen per item pager: buffer
+                // terpisah per item mahal di GPU lemah dan tidak ada
+                // blend khusus di lapisan ini yang membutuhkannya.
+                compositingStrategy = CompositingStrategy.ModulateAlpha
             }
             .pointerInput(Unit) {
                 // Tap artwork tidak lagi ganti mode thumbnail: sering
@@ -719,9 +728,16 @@ private fun ThumbnailItem(
             // background), bukan langsung hilang. Setelah alpha 0, artwork
             // tidak digambar lagi supaya tidak ada jahitan crop dengan
             // background.
-            if (!hidePlayerThumbnail && artworkAlpha > 0f) {
+            if (!hidePlayerThumbnail && artworkVisible) {
                 Box(
-                    modifier = Modifier.fillMaxSize().then(artworkSharedModifier).alpha(artworkAlpha),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .then(artworkSharedModifier)
+                            .graphicsLayer {
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                                alpha = artworkAlpha.value
+                            },
                 ) {
                     ThumbnailImage(
                         artworkUri = resolvedArtworkUri,
@@ -781,8 +797,9 @@ fun ThumbnailImage(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                // Use offscreen compositing for hardware acceleration during animations
-                compositingStrategy = CompositingStrategy.Offscreen
+                // ModulateAlpha, bukan Offscreen: gambar sampul statis
+                // tidak butuh buffer terpisah.
+                compositingStrategy = CompositingStrategy.ModulateAlpha
             }
             .background(MaterialTheme.colorScheme.surfaceVariant)
     ) {
