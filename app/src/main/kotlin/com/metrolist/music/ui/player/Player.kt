@@ -1113,14 +1113,17 @@ fun BottomSheetPlayer(
 
     // Crossfade bleed saat toggle thumbnail penuh: dipudarkan masuk/keluar
     // (bukan muncul/hilang langsung) supaya transisinya mulus seperti
-    // Metrolist. Bleed selalu di-compose kalau artwork tersedia, jadi
-    // bitmap bleed sudah dihitung sebelum tombol ditekan — bukan saat
-    // ditekan, yang bikin frame patah.
-    val bleedAlpha by animateFloatAsState(
+    // Metrolist. State, bukan delegate: nilainya hanya dibaca di fase
+    // gambar (graphicsLayer), supaya pudar 350ms ini tidak menyusun
+    // ulang seluruh BottomSheetPlayer tiap frame. Yang dibaca di
+    // komposisi hanya boolean turunannya, berubah sekali saat pudar
+    // selesai, untuk melepas lapisan bleed.
+    val bleedAlpha = animateFloatAsState(
         targetValue = if (isFullThumbnail && !showInlineLyrics) 1f else 0f,
         animationSpec = tween(350),
         label = "bleedAlpha",
     )
+    val bleedVisible by remember { derivedStateOf { bleedAlpha.value > 0f } }
 
     BottomSheet(
         state = state,
@@ -1149,7 +1152,7 @@ fun BottomSheetPlayer(
                 // dengan alpha 0 di belakang background biasa — beban
                 // tetap di full player dan di frame ketuk lagu untuk
                 // fitur yang mungkin tidak pernah dibuka.
-                val bleedNeeded = isFullThumbnail || bleedAlpha > 0f
+                val bleedNeeded = isFullThumbnail || bleedVisible
                 val fullscreenArtwork =
                     rememberFullscreenArtworkBitmap(
                         thumbnailUrl = if (bleedNeeded) fullThumbnailUrl else null,
@@ -1195,15 +1198,24 @@ fun BottomSheetPlayer(
                             // background ini alpha-nya 0, loop
                             // gambar ulangnya cuma membuang frame.
                             isPlaying = isPlaying && !state.isCollapsed && !state.isDismissed,
+                            // Tertutup = tidak terlihat: pudar antar lagu
+                            // langsung selesai, tidak membangunkan frame
+                            // di home. Bitmap tetap dimuat duluan supaya
+                            // frame pertama expand sudah siap.
+                            active = !state.isCollapsed && !state.isDismissed,
                         )
                     }
                 }
 
                 PlayerBackgroundStyle.GRADIENT -> {
+                    // Saat player tertutup gradien tidak terlihat: pudar
+                    // antar lagu langsung selesai (durasi 0), tidak
+                    // membangunkan frame di home.
+                    val gradientFadeMillis = if (state.isCollapsed || state.isDismissed) 0 else 800
                     AnimatedContent(
                         targetState = gradientColors,
                         transitionSpec = {
-                            fadeIn(tween(800)).togetherWith(fadeOut(tween(800)))
+                            fadeIn(tween(gradientFadeMillis)).togetherWith(fadeOut(tween(gradientFadeMillis)))
                         },
                         label = "gradientBackground",
                     ) { colors ->
@@ -1225,7 +1237,10 @@ fun BottomSheetPlayer(
                             Box(
                                 Modifier
                                     .fillMaxSize()
-                                    .graphicsLayer { alpha = state.progress.coerceIn(0f, 1f) }
+                                    .graphicsLayer {
+                                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                                        alpha = state.progress.coerceIn(0f, 1f)
+                                    }
                                     .background(Brush.verticalGradient(colorStops = gradientColorStops))
                                     .background(Color.Black.copy(alpha = 0.2f)),
                             )
@@ -1247,7 +1262,11 @@ fun BottomSheetPlayer(
                 // bleed dihitung.
                 if (!hidePlayerThumbnail && fullThumbnailUrl != null && bleedNeeded) {
                     Box(
-                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = state.progress.coerceIn(0f, 1f) * bleedAlpha },
+                        modifier =
+                            Modifier.fillMaxSize().graphicsLayer {
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                                alpha = state.progress.coerceIn(0f, 1f) * bleedAlpha.value
+                            },
                     ) {
                         FullscreenArtworkBleed(
                             url = fullThumbnailUrl,

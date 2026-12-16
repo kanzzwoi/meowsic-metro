@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
@@ -62,6 +63,12 @@ fun BlurBackground(
     animated: Boolean = false,
     // Rotasi v14 hanya jalan saat lagu diputar; diam saat pause.
     isPlaying: Boolean = true,
+    // False saat background ini tidak terlihat (player tertutup di
+    // home): pudar antar lagu langsung selesai tanpa animasi, supaya
+    // tidak membangunkan frame tiap ganti lagu untuk sesuatu yang
+    // alpha-nya 0. Bitmap tetap dimuat, jadi frame pertama saat
+    // player dibuka background-nya sudah siap.
+    active: Boolean = true,
 ) {
     val context = LocalContext.current
     // Tanpa key lagu: bitmap lagu lama tetap tampil sampai bitmap lagu
@@ -116,14 +123,23 @@ fun BlurBackground(
     var currentBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var previousBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val crossfadeAlpha = remember { Animatable(1f) }
+    val activeState = rememberUpdatedState(active)
     LaunchedEffect(bitmap) {
         val newBitmap = bitmap ?: return@LaunchedEffect
         if (newBitmap !== currentBitmap) {
-            previousBitmap = currentBitmap
-            currentBitmap = newBitmap
-            crossfadeAlpha.snapTo(0f)
-            crossfadeAlpha.animateTo(1f, tween(1000))
-            previousBitmap = null
+            if (!activeState.value) {
+                // Tidak terlihat: langsung ganti, tanpa animasi pudar
+                // yang membangunkan frame selama 1 detik di home.
+                previousBitmap = null
+                currentBitmap = newBitmap
+                crossfadeAlpha.snapTo(1f)
+            } else {
+                previousBitmap = currentBitmap
+                currentBitmap = newBitmap
+                crossfadeAlpha.snapTo(0f)
+                crossfadeAlpha.animateTo(1f, tween(1000))
+                previousBitmap = null
+            }
         }
     }
 
@@ -158,7 +174,7 @@ fun BlurBackground(
             targetValue = if (bitmap != null) 1f else 0f,
             animationSpec =
                 androidx.compose.animation.core.tween(
-                    durationMillis = if (fadeIn) fadeDurationMillis else 0,
+                    durationMillis = if (fadeIn && active) fadeDurationMillis else 0,
                 ),
             label = "blurAlpha",
         )
