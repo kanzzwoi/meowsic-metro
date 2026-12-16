@@ -513,6 +513,9 @@ class MusicService :
     private var cachedShufflePlaylistFirst = false
     @Volatile
     private var cachedAutoLoadMore = true
+    private var cachedPersistentShuffle = false
+    private var saveQueueJob: Job? = null
+    private var savePlayerStateJob: Job? = null
 
     // URL cache for stream URLs - class-level so it can be invalidated on errors
     private val songUrlCache = StreamUrlCache()
@@ -1215,6 +1218,9 @@ class MusicService :
         scope.launch {
             dataStore.data.map { it[AutoLoadMoreKey] ?: true }.distinctUntilChanged().collect { cachedAutoLoadMore = it }
         }
+        scope.launch {
+            dataStore.data.map { it[PersistentShuffleAcrossQueuesKey] ?: false }.distinctUntilChanged().collect { cachedPersistentShuffle = it }
+        }
         if (startupPrefs!![PersistentQueueKey] ?: true) {
             val queueFile = filesDir.resolve(PERSISTENT_QUEUE_FILE)
             if (queueFile.exists()) {
@@ -1829,7 +1835,9 @@ class MusicService :
 
         currentQueue = queue
         queueTitle = null
-        val persistShuffleAcrossQueues = dataStore.get(PersistentShuffleAcrossQueuesKey, false)
+        // Dari cache: dataStore.get() itu runBlocking, memblokir thread
+        // utama di frame yang sama saat lagu diketuk.
+        val persistShuffleAcrossQueues = cachedPersistentShuffle
         if (!persistShuffleAcrossQueues && !restoringQueue) {
             player.shuffleModeEnabled = false
         }
@@ -4294,59 +4302,77 @@ class MusicService :
             }
     }
 
-    private fun saveQueueToDisk() {
+    private fun saveQueueToDisk(immediate: Boolean = false) {
         if (player.mediaItemCount == 0) {
             Timber.tag(TAG).d("Skipping queue save - no media items")
             return
         }
-
-        try {
-            val persistQueue =
+        // Snapshot diambil sekarang (murah, cuma salin daftar metadata),
+        // tapi serialisasi + tulis file jalan di IO dan digabung:
+        // fungsi ini dipanggil dari callback player di thread utama
+        // setiap ganti lagu dan setiap perubahan status putar, jadi
+        // tulis file sinkron di sini memblokir frame animasi saat lagu
+        // diketuk. Jeda singkat menggabungkan panggilan beruntun jadi
+        // satu tulisan terakhir.
+        val persistQueue =
+            try {
                 currentQueue.toPersistQueue(
                     title = queueTitle,
                     items = player.mediaItems.mapNotNull { it.metadata },
                     mediaItemIndex = player.currentMediaItemIndex,
                     position = player.currentPosition,
                 )
-
-            val persistAutomix =
-                PersistQueue(
-                    title = "automix",
-                    items = automixItems.value.mapNotNull { it.metadata },
-                    mediaItemIndex = 0,
-                    position = 0,
-                )
-
+            } catch (e: Exception) {
+                reportException(e)
+                return
+            }
+        val persistAutomix =
+            PersistQueue(
+                title = "automix",
+                items = automixItems.value.mapNotNull { it.metadata },
+                mediaItemIndex = 0,
+                position = 0,
+            )
+        saveQueueJob?.cancel()
+        if (immediate) {
+            // onDestroy: scope sebentar lagi dibatalkan, tulis sekarang.
             runCatching {
                 filesDir.resolve(PERSISTENT_QUEUE_FILE).outputStream().use { fos ->
-                    ObjectOutputStream(fos).use { oos ->
-                        oos.writeObject(persistQueue)
-                    }
+                    ObjectOutputStream(fos).use { it.writeObject(persistQueue) }
                 }
-                Timber.tag(TAG).d("Queue saved successfully")
-            }.onFailure {
-                Timber.tag(TAG).e(it, "Failed to save queue")
-                reportException(it)
-            }
-
-            runCatching {
                 filesDir.resolve(PERSISTENT_AUTOMIX_FILE).outputStream().use { fos ->
-                    ObjectOutputStream(fos).use { oos ->
-                        oos.writeObject(persistAutomix)
-                    }
+                    ObjectOutputStream(fos).use { it.writeObject(persistAutomix) }
                 }
-                Timber.tag(TAG).d("Automix saved successfully")
-            }.onFailure {
-                Timber.tag(TAG).e(it, "Failed to save automix")
-                reportException(it)
-            }
-        } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "Error during queue save operation")
-            reportException(e)
+            }.onFailure { reportException(it) }
+            return
         }
+        saveQueueJob =
+            scope.launch(Dispatchers.IO) {
+                delay(250)
+                runCatching {
+                    filesDir.resolve(PERSISTENT_QUEUE_FILE).outputStream().use { fos ->
+                        ObjectOutputStream(fos).use { oos ->
+                            oos.writeObject(persistQueue)
+                        }
+                    }
+                }.onFailure {
+                    Timber.tag(TAG).e(it, "Failed to save queue")
+                    reportException(it)
+                }
+                runCatching {
+                    filesDir.resolve(PERSISTENT_AUTOMIX_FILE).outputStream().use { fos ->
+                        ObjectOutputStream(fos).use { oos ->
+                            oos.writeObject(persistAutomix)
+                        }
+                    }
+                }.onFailure {
+                    Timber.tag(TAG).e(it, "Failed to save automix")
+                    reportException(it)
+                }
+            }
     }
 
-    private fun savePlayerStateToDisk() {
+    private fun savePlayerStateToDisk(immediate: Boolean = false) {
         if (player.mediaItemCount == 0) return
 
         val playerState = PersistPlayerState(
@@ -4360,18 +4386,32 @@ class MusicService :
         )
         // While paused nothing changes, so skip the periodic rewrite.
         if (playerState == lastSavedPlayerState) return
-        runCatching {
-            filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE).outputStream().use { fos ->
-                ObjectOutputStream(fos).use { oos ->
-                    oos.writeObject(playerState)
+        lastSavedPlayerState = playerState
+        // Tulis file di IO, digabung seperti saveQueueToDisk: jangan
+        // blokir thread utama di frame ketuk lagu.
+        savePlayerStateJob?.cancel()
+        if (immediate) {
+            runCatching {
+                filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE).outputStream().use { fos ->
+                    ObjectOutputStream(fos).use { it.writeObject(playerState) }
+                }
+            }.onFailure { reportException(it) }
+            return
+        }
+        savePlayerStateJob =
+            scope.launch(Dispatchers.IO) {
+                delay(250)
+                runCatching {
+                    filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE).outputStream().use { fos ->
+                        ObjectOutputStream(fos).use { oos ->
+                            oos.writeObject(playerState)
+                        }
+                    }
+                }.onFailure {
+                    Timber.tag(TAG).e(it, "Failed to save player state")
+                    reportException(it)
                 }
             }
-            lastSavedPlayerState = playerState
-            Timber.tag(TAG).d("Player state saved successfully")
-        }.onFailure {
-            Timber.tag(TAG).e(it, "Failed to save player state")
-            reportException(it)
-        }
     }
 
     /**
@@ -4497,9 +4537,9 @@ class MusicService :
         }
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
         castConnectionHandler?.release()
-        if (dataStore.get(PersistentQueueKey, true)) {
-            saveQueueToDisk()
-            savePlayerStateToDisk()
+        if (cachedPersistentQueue) {
+            saveQueueToDisk(immediate = true)
+            savePlayerStateToDisk(immediate = true)
         }
         screenOffHandler.removeCallbacks(screenOffTimeout)
         screenOffHandler.removeCallbacks(pauseTimeout)
