@@ -107,6 +107,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -1156,46 +1157,45 @@ fun BottomSheetPlayer(
                     )
                 when (playerBackground) {
                     PlayerBackgroundStyle.BLUR -> {
-                    // Kunci fade pada thumbnailUrl (bukan hanya target), agar
-                    // transisi tidak menggantung ketika thumbnailUrl null
-                    // sesaat setelah ganti lagu. key() memaksa gambar baru
-                    // dibuat ulang tiap lagu berganti.
-                    AnimatedContent(
-                        targetState = mediaMetadata?.id,
-                        transitionSpec = {
-                            fadeIn(tween(400)) togetherWith fadeOut(tween(400))
-                        },
-                        label = "blurBackground",
-                    ) { songId ->
-                        val thumbnailUrl =
-                            remember(songId, mediaMetadata?.thumbnailUrl) {
-                                mediaMetadata?.thumbnailUrl?.let {
-                                    if (it.startsWith("http")) it.resize(100, 100) else it
-                                }
-                            }
-                        if (thumbnailUrl != null) {
-                            Box(modifier = Modifier.graphicsLayer { alpha = state.progress.coerceIn(0f, 1f) }) {
-                                BlurBackground(
-                                    thumbnailUrl = thumbnailUrl,
-                                    songId = mediaMetadata?.id,
-                                    radius = 12,
-                                    scrimAlpha = 0.3f,
-                                    modifier = Modifier.fillMaxSize(),
-                                    fadeIn = true,
-                                    // Background animasi ala Metrolist v14.
-                                    // Rotasi tetap jalan selama lirik
-                                    // terbuka (keputusan Kanz 2026-12-15,
-                                    // menghidupkan lagi setelah dibekukan
-                                    // di debug130).
-                                    animated = true,
-                                    // Rotasi hanya saat player tidak
-                                    // tertutup: saat collapsed di home,
-                                    // background ini alpha-nya 0, loop
-                                    // gambar ulangnya cuma membuang frame.
-                                    isPlaying = isPlaying && !state.isCollapsed && !state.isDismissed,
-                                )
-                            }
+                    // Satu BlurBackground saja, tanpa AnimatedContent
+                    // pembungkus: dulu tiap ganti lagu ada DUA background
+                    // hidup bersamaan selama pudar 400ms, padahal
+                    // BlurBackground sudah memudarkan antar lagu sendiri
+                    // (bitmap lama di bawah bitmap baru, 1000ms). State
+                    // bitmap lama/barunya remember tanpa key, jadi tetap
+                    // bertahan saat lagu berganti. Kalau thumbnailUrl
+                    // sesaat null setelah ganti lagu, background lagu lama
+                    // tetap tampil sampai yang baru termuat, bukan kosong.
+                    val thumbnailUrl =
+                        mediaMetadata?.thumbnailUrl?.let {
+                            if (it.startsWith("http")) it.resize(100, 100) else it
                         }
+                    Box(
+                        modifier =
+                            Modifier.graphicsLayer {
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                                alpha = state.progress.coerceIn(0f, 1f)
+                            },
+                    ) {
+                        BlurBackground(
+                            thumbnailUrl = thumbnailUrl,
+                            songId = mediaMetadata?.id,
+                            radius = 12,
+                            scrimAlpha = 0.3f,
+                            modifier = Modifier.fillMaxSize(),
+                            fadeIn = true,
+                            // Background animasi ala Metrolist v14.
+                            // Rotasi tetap jalan selama lirik
+                            // terbuka (keputusan Kanz 2026-12-15,
+                            // menghidupkan lagi setelah dibekukan
+                            // di debug130).
+                            animated = true,
+                            // Rotasi hanya saat player tidak
+                            // tertutup: saat collapsed di home,
+                            // background ini alpha-nya 0, loop
+                            // gambar ulangnya cuma membuang frame.
+                            isPlaying = isPlaying && !state.isCollapsed && !state.isDismissed,
+                        )
                     }
                 }
 
