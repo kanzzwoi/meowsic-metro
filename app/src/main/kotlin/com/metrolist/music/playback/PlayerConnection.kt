@@ -245,7 +245,7 @@ class PlayerConnection(
         playbackState.value = newPlayer.playbackState
         playWhenReady.value = newPlayer.playWhenReady
         mediaMetadata.value = newPlayer.currentMetadata
-        queueTitle.value = service.queueTitle
+        queueTitle.value = service.queueTitle.takeUnless { newPlayer.currentTimeline.isEmpty }
         queueWindows.value = newPlayer.getQueueWindows()
         currentWindowIndex.value = newPlayer.getCurrentQueueIndex()
         currentMediaItemIndex.value = newPlayer.currentMediaItemIndex
@@ -640,7 +640,9 @@ class PlayerConnection(
         reason: Int,
     ) {
         queueWindows.value = player.getQueueWindows()
-        queueTitle.value = service.queueTitle
+        // Menutup mini player mengosongkan antrean tapi service.queueTitle tetap tersimpan.
+        // Judul basi bikin tombol play playlist mengira antreannya masih aktif.
+        queueTitle.value = service.queueTitle.takeUnless { timeline.isEmpty }
         currentMediaItemIndex.value = player.currentMediaItemIndex
         currentWindowIndex.value = player.getCurrentQueueIndex()
         updateCanSkipPreviousAndNext()

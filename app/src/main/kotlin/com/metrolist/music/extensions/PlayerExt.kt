@@ -17,6 +17,12 @@ import com.metrolist.music.models.MediaMetadata
 import java.util.ArrayDeque
 
 fun Player.togglePlayPause() {
+    // Di STATE_ENDED mengubah playWhenReady saja tidak memutar apa pun.
+    if (playbackState == Player.STATE_ENDED && !currentTimeline.isEmpty) {
+        seekTo(0, 0)
+        playWhenReady = true
+        return
+    }
     if (!playWhenReady && playbackState == Player.STATE_IDLE) {
         prepare()
     }
