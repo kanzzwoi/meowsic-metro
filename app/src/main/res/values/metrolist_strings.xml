@@ -250,6 +250,10 @@
     <string name="yt_sync">Auto-sync with account</string>
     <string name="more_content">More content</string>
     <string name="search_without_login">Search without login</string>
+    <string name="account_login_benefit">Log in to sync your playlists and liked songs with YouTube Music</string>
+    <string name="yt_sync_desc">Keep playlists and likes up to date with your account</string>
+    <string name="more_content_desc">Browse with your account for personalized content</string>
+    <string name="search_without_login_desc">Keep searches out of your account history</string>
 
     <string name="sort_ascending">Sort ascending</string>
     <string name="sort_descending">Sort descending</string>
