@@ -64,7 +64,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -136,6 +135,10 @@ import com.metrolist.music.models.toMediaMetadata
 import com.metrolist.music.listentogether.TrackInfo
 import kotlinx.coroutines.delay
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.ui.zIndex
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -365,29 +368,23 @@ fun ListenTogetherScreen(
             ),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        // Header
-        item {
-            HeaderSection(isInRoom = isInRoom)
-        }
-
-        // Connection status card
-        item {
-            ConnectionStatusCard(
-                connectionState = connectionState,
-                onConnect = { listenTogetherManager.connect() },
-                onDisconnect = { listenTogetherManager.disconnect() },
-                onReconnect = { listenTogetherManager.forceReconnect() },
-            )
-        }
-
-        if (connectionState == ConnectionState.CONNECTED && !isInRoom) {
+        if (isInRoom) {
             item {
-                Text(
-                    text = stringResource(R.string.listen_together_background_disconnect_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
+                ConnectionStatusCard(
+                    connectionState = connectionState,
+                    onConnect = { listenTogetherManager.connect() },
+                    onDisconnect = { listenTogetherManager.disconnect() },
+                    onReconnect = { listenTogetherManager.forceReconnect() },
+                )
+            }
+        } else {
+            item {
+                HeaderSection(
+                    emoji = myAvatarEmoji,
+                    colorHex = myAvatarColor,
+                    border = if (myAvatarBorder > 0) myAvatarBorder.toString() else "",
+                    pfp = myAvatarPfp,
+                    onEditProfile = { showProfileEditor = true },
                 )
             }
         }
@@ -504,7 +501,13 @@ fun ListenTogetherScreen(
                     roomCodeInput = roomCodeInput,
                     onRoomCodeChange = { roomCodeInput = it },
                     savedUsername = savedUsername,
-                    isJoiningRoom = isJoiningRoom,
+                    isCreatingRoom =
+                        isCreatingRoom &&
+                            (
+                                connectionState == ConnectionState.CONNECTING ||
+                                    connectionState == ConnectionState.RECONNECTING
+                            ),
+                    isJoiningRoom = isJoiningRoom && connectionState != ConnectionState.ERROR,
                     joinErrorMessage = joinErrorMessage,
                     waitingForApprovalText = waitingForApprovalText,
                     bringIntoViewRequester = bringIntoViewRequester,
@@ -552,11 +555,33 @@ fun ListenTogetherScreen(
             }
         }
 
-        // Settings link
-        item {
-            SettingsLinkCard(
-                onClick = { navController.navigate("settings/integrations/listen_together") },
-            )
+        if (isInRoom) {
+            item {
+                SettingsLinkCard(
+                    onClick = { navController.navigate("settings/integrations/listen_together") },
+                )
+            }
+        } else {
+            item {
+                ConnectionStatusRow(
+                    connectionState = connectionState,
+                    onRetry = { listenTogetherManager.connect() },
+                    onDisconnect = { listenTogetherManager.disconnect() },
+                    onOpenSettings = { navController.navigate("settings/integrations/listen_together") },
+                )
+            }
+        }
+
+        if (connectionState == ConnectionState.CONNECTED && !isInRoom) {
+            item {
+                Text(
+                    text = stringResource(R.string.listen_together_background_disconnect_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 
@@ -612,42 +637,233 @@ private fun NotConfiguredContent() {
     }
 }
 
+/** Avatar sendiri diapit dua teman; ketuk untuk mengubah avatar sebelum masuk room. */
 @Composable
-private fun HeaderSection(isInRoom: Boolean = false) {
-    if (isInRoom) return
+private fun HeaderSection(
+    emoji: String,
+    colorHex: String,
+    border: String,
+    pfp: String,
+    onEditProfile: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy((-16).dp),
+        ) {
+            FriendAvatar(
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            OwnAvatar(
+                emoji = emoji,
+                colorHex = colorHex,
+                border = border,
+                pfp = pfp,
+                onClick = onEditProfile,
+                modifier = Modifier.zIndex(1f),
+            )
+            FriendAvatar(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = stringResource(R.string.listen_together),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Putar lagu yang sama barengan teman, dari mana saja.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 32.dp),
+        )
+    }
+}
+
+@Composable
+private fun FriendAvatar(
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Box(
+        modifier =
+            Modifier
+                .size(68.dp)
+                .clip(CircleShape)
+                .background(containerColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.person),
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(30.dp),
+        )
+    }
+}
+
+@Composable
+private fun OwnAvatar(
+    emoji: String,
+    colorHex: String,
+    border: String,
+    pfp: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val fallbackColor = MaterialTheme.colorScheme.primary
+    val avatarColor =
+        remember(colorHex, fallbackColor) {
+            runCatching { Color(android.graphics.Color.parseColor(colorHex)) }.getOrDefault(fallbackColor)
+        }
+
+    Box(
+        modifier = modifier.size(116.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Cincin sewarna latar memisahkan avatar ini dari dua avatar di belakangnya.
+        Box(
+            modifier =
+                Modifier
+                    .size(100.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface),
+        )
+        Box(
+            modifier =
+                Modifier
+                    .size(90.dp)
+                    .clip(CircleShape)
+                    .background(avatarColor)
+                    .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            val pfpRes = pfpDrawableRes(pfp)
+            if (pfpRes != null) {
+                Image(
+                    painter = painterResource(pfpRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(
+                    text = emoji,
+                    style = MaterialTheme.typography.displaySmall,
+                )
+            }
+        }
+        borderDrawableRes(border)?.let { borderRes ->
+            Image(
+                painter = painterResource(borderRes),
+                contentDescription = null,
+                modifier = Modifier.size(116.dp),
+            )
+        }
+        Surface(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 10.dp, bottom = 10.dp)
+                    .size(30.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(R.drawable.edit),
+                    contentDescription = "Ubah avatar",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Status koneksi satu baris untuk layar awal. Tidak ada tombol "Hubungkan":
+ * membuat atau masuk room sudah menyambung sendiri.
+ */
+@Composable
+private fun ConnectionStatusRow(
+    connectionState: ConnectionState,
+    onRetry: () -> Unit,
+    onDisconnect: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val isError = connectionState == ConnectionState.ERROR
+    val isBusy =
+        connectionState == ConnectionState.CONNECTING ||
+            connectionState == ConnectionState.RECONNECTING
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier =
-                Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+            modifier = Modifier.size(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.group_outlined),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(26.dp),
-            )
+            if (isBusy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Box(
+                    modifier =
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when (connectionState) {
+                                    ConnectionState.CONNECTED -> MaterialTheme.colorScheme.primary
+                                    ConnectionState.ERROR -> MaterialTheme.colorScheme.error
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            ),
+                )
+            }
         }
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.listen_together),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = stringResource(R.string.listen_together_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text =
+                when (connectionState) {
+                    ConnectionState.CONNECTED -> "Tersambung ke server"
+                    ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> "Menyambungkan..."
+                    ConnectionState.ERROR -> "Gagal menyambung ke server"
+                    ConnectionState.DISCONNECTED -> "Tersambung otomatis saat masuk room"
+                },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        if (isError) {
+            TextButton(onClick = onRetry) {
+                Text("Coba lagi")
+            }
+        } else if (connectionState != ConnectionState.DISCONNECTED) {
+            TextButton(onClick = onDisconnect) {
+                Text("Putuskan")
+            }
+        }
+        MaterialIconButton(onClick = onOpenSettings) {
+            Icon(
+                painter = painterResource(R.drawable.settings),
+                contentDescription = stringResource(R.string.settings),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
             )
         }
     }
@@ -1350,6 +1566,7 @@ private fun JoinCreateRoomSection(
     roomCodeInput: String,
     onRoomCodeChange: (String) -> Unit,
     savedUsername: String,
+    isCreatingRoom: Boolean,
     isJoiningRoom: Boolean,
     joinErrorMessage: String?,
     waitingForApprovalText: String,
@@ -1360,197 +1577,189 @@ private fun JoinCreateRoomSection(
 ) {
     val hasUsername = usernameInput.trim().isNotBlank() || savedUsername.isNotBlank()
     val hasRoomCode = roomCodeInput.length == 8
-    // Saklar Host/Gabung ala Metrolist v14: gabung langsung dipilih kalau sudah
-    // ada kode room (misalnya dari tautan), sisanya mulai sebagai host.
-    var joinMode by remember(roomCodeInput) { mutableStateOf(roomCodeInput.isNotBlank()) }
+    // Jangan diikat ke isi kode: mengosongkan kode dulu melempar pengguna balik ke mode host.
+    var joinMode by rememberSaveable { mutableStateOf(roomCodeInput.isNotBlank()) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Column {
-            Text(
-                text = if (joinMode) "Gabung ke room" else "Host ruangan",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text =
-                    if (joinMode) "Masukkan kode 8 huruf dari host."
-                    else "Bikin room baru dan undang temanmu.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
         HostJoinTabs(
             joinSelected = joinMode,
             onSelectHost = { joinMode = false },
             onSelectJoin = { joinMode = true },
         )
 
-            OutlinedTextField(
-                value = usernameInput,
-                onValueChange = { onUsernameChange(it.take(RoomChatClient.MAX_USERNAME_LENGTH)) },
-                label = { Text("Nama kamu") },
-                placeholder = { Text(stringResource(R.string.enter_username)) },
+        TextField(
+            value = usernameInput,
+            onValueChange = { onUsernameChange(it.take(RoomChatClient.MAX_USERNAME_LENGTH)) },
+            label = { Text("Nama kamu") },
+            placeholder = { Text(stringResource(R.string.enter_username)) },
+            leadingIcon = {
+                Icon(
+                    painterResource(R.drawable.person),
+                    null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            },
+            trailingIcon = {
+                if (usernameInput.isNotBlank()) {
+                    MaterialIconButton(onClick = { onUsernameChange("") }) {
+                        Icon(painterResource(R.drawable.close), null)
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(20.dp),
+            colors = roomFieldColors(),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { if (it.isFocused) onFieldFocused() },
+        )
+
+        // Kode room cuma perlu di mode gabung; di mode host disembunyikan
+        // supaya form tidak numpuk.
+        if (joinMode) {
+            TextField(
+                value = roomCodeInput,
+                onValueChange = { if (it.length <= 8) onRoomCodeChange(it.uppercase()) },
+                label = { Text("Kode room") },
+                placeholder = { Text("8 huruf dari host") },
                 leadingIcon = {
                     Icon(
-                        painterResource(R.drawable.person),
+                        painterResource(R.drawable.group),
                         null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp),
                     )
                 },
                 trailingIcon = {
-                    if (usernameInput.isNotBlank()) {
-                        MaterialIconButton(onClick = { onUsernameChange("") }) {
+                    if (roomCodeInput.isNotBlank()) {
+                        MaterialIconButton(onClick = { onRoomCodeChange("") }) {
                             Icon(painterResource(R.drawable.close), null)
                         }
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors =
-                    OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
+                shape = RoundedCornerShape(20.dp),
+                colors = roomFieldColors(),
                 modifier =
                     Modifier
                         .fillMaxWidth()
+                        .bringIntoViewRequester(bringIntoViewRequester)
                         .onFocusChanged { if (it.isFocused) onFieldFocused() },
             )
+        }
 
-            // Kode room cuma perlu di mode gabung; di mode host disembunyikan
-            // supaya form tidak numpuk.
-            if (joinMode) {
-                OutlinedTextField(
-                    value = roomCodeInput,
-                    onValueChange = { if (it.length <= 8) onRoomCodeChange(it.uppercase()) },
-                    label = { Text("Kode room") },
-                    placeholder = { Text("8 huruf dari host") },
-                    leadingIcon = {
-                        Icon(
-                            painterResource(R.drawable.group),
-                            null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    },
-                    trailingIcon = {
-                        if (roomCodeInput.isNotBlank()) {
-                            MaterialIconButton(onClick = { onRoomCodeChange("") }) {
-                                Icon(painterResource(R.drawable.close), null)
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    colors =
-                        OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .bringIntoViewRequester(bringIntoViewRequester)
-                            .onFocusChanged { if (it.isFocused) onFieldFocused() },
+        AnimatedVisibility(
+            visible = isJoiningRoom,
+            enter = fadeIn() + slideInVertically(),
+            exit = fadeOut() + slideOutVertically(),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = waitingForApprovalText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Medium,
                 )
             }
+        }
 
-            AnimatedVisibility(
-                visible = isJoiningRoom,
-                enter = fadeIn() + slideInVertically(),
-                exit = fadeOut() + slideOutVertically(),
+        AnimatedVisibility(
+            visible = joinErrorMessage != null,
+            enter = fadeIn() + slideInVertically(),
+            exit = fadeOut() + slideOutVertically(),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                Icon(
+                    painterResource(R.drawable.error),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.error,
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = joinErrorMessage ?: "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+
+        // Tombol aksi mengikuti saklar: host bikin room, gabung masuk pakai kode.
+        if (joinMode) {
+            Button(
+                onClick = onJoinRoom,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                enabled = hasUsername && hasRoomCode,
+                shape = CircleShape,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.login),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (hasRoomCode) "Gabung ke room" else "Gabung (isi kode dulu)",
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        } else {
+            Button(
+                onClick = onCreateRoom,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                enabled = hasUsername,
+                shape = CircleShape,
+            ) {
+                if (isCreatingRoom) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = LocalContentColor.current,
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = waitingForApprovalText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-            }
-
-            AnimatedVisibility(
-                visible = joinErrorMessage != null,
-                enter = fadeIn() + slideInVertically(),
-                exit = fadeOut() + slideOutVertically(),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.error),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = joinErrorMessage ?: "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-            }
-
-            // Tombol aksi mengikuti saklar: host bikin room, gabung masuk pakai kode.
-            if (joinMode) {
-                OutlinedButton(
-                    onClick = onJoinRoom,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    enabled = hasUsername && hasRoomCode,
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.login),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (hasRoomCode) "Gabung ke room" else "Gabung (isi kode dulu)",
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            } else {
-                Button(
-                    onClick = onCreateRoom,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    enabled = hasUsername,
-                    shape = RoundedCornerShape(16.dp),
-                ) {
+                } else {
                     Icon(
                         painter = painterResource(R.drawable.add),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Buat room baru", fontWeight = FontWeight.SemiBold)
                 }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (isCreatingRoom) stringResource(R.string.creating_room) else "Buat room baru",
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
+    }
 }
+
+/** Kolom isian tanpa garis bawah, menyatu dengan kartu membulat. */
+@Composable
+private fun roomFieldColors() =
+    TextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent,
+    )
 
 /** Saklar pil Host/Gabung ala Metrolist v14: sisi terpilih pakai warna primary. */
 @Composable
@@ -1570,7 +1779,7 @@ private fun HostJoinTabs(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         HostJoinTab(
-            text = "Host",
+            text = "Buat room",
             selected = !joinSelected,
             onClick = onSelectHost,
             modifier = Modifier.weight(1f),
