@@ -95,6 +95,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import com.metrolist.music.LocalListenTogetherManager
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.R
+import com.metrolist.music.utils.shareRoomInvite
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1022,31 +1023,22 @@ private fun RoomStatusCard(
 
         if (isHost) {
             Spacer(modifier = Modifier.height(16.dp))
-            val inviteLink =
-                remember(roomCode) {
-                    "https://metrolist.cc/listen?code=$roomCode"
-                }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 OutlinedButton(
-                    onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        val clip = android.content.ClipData.newPlainText("Listen Together Link", inviteLink)
-                        clipboard.setPrimaryClip(clip)
-                        Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
-                    },
+                    onClick = { shareRoomInvite(context, roomCode) },
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.link),
-                        contentDescription = stringResource(R.string.copy_link),
+                        painter = painterResource(R.drawable.share),
+                        contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.copy_link))
+                    Text(stringResource(R.string.share))
                 }
 
                 OutlinedButton(
