@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -53,8 +52,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -62,7 +59,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -140,6 +136,12 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextField
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.em
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ColumnScope
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -359,26 +361,30 @@ fun ListenTogetherScreen(
                 // tembus bikin teks bertabrakan dengan judul bar dan susah
                 // dibaca — jadi pakai surface, bukan transparan.
                 .background(MaterialTheme.colorScheme.surface)
+                // Daftar berhenti di bawah top bar: bar-nya semi transparan,
+                // jadi isi yang bergulir di belakangnya menimpa judul.
+                .padding(top = windowInsets.asPaddingValues().calculateTopPadding())
                 .imePadding(),
         contentPadding =
             PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = windowInsets.asPaddingValues().calculateTopPadding() + 16.dp,
+                top = if (isInRoom) 8.dp else 16.dp,
                 bottom = windowInsets.asPaddingValues().calculateBottomPadding() + 16.dp + AppBarHeight,
             ),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isInRoom) 12.dp else 24.dp),
     ) {
-        if (isInRoom) {
+        // Saat koneksi sehat, statusnya cukup di kartu sesi paling bawah.
+        if (isInRoom && connectionState != ConnectionState.CONNECTED) {
             item {
-                ConnectionStatusCard(
+                ConnectionBanner(
                     connectionState = connectionState,
                     onConnect = { listenTogetherManager.connect() },
                     onDisconnect = { listenTogetherManager.disconnect() },
                     onReconnect = { listenTogetherManager.forceReconnect() },
                 )
             }
-        } else {
+        } else if (!isInRoom) {
             item {
                 HeaderSection(
                     emoji = myAvatarEmoji,
@@ -404,27 +410,7 @@ fun ListenTogetherScreen(
                 // Connected users
                 val connectedUsers = room.usersList.filter { it.isConnected }
                 val currentUserIdValue = userId ?: ""
-                item {
-                    ConnectedUsersSection(
-                        users = connectedUsers,
-                        isHost = isHost,
-                        currentUserId = currentUserIdValue,
-                        profiles = memberProfiles,
-                        ownEmoji = myAvatarEmoji,
-                        ownColor = myAvatarColor,
-                        ownBorder = if (myAvatarBorder > 0) myAvatarBorder.toString() else "",
-                        ownPfp = myAvatarPfp,
-                        ownLevel = myLevel.toString(),
-                        onEditProfile = { showProfileEditor = true },
-                        onUserClick = { clickedUserId, username ->
-                            if (isHost && clickedUserId != currentUserIdValue) {
-                                selectedUserForMenu = clickedUserId
-                                selectedUsername = username
-                            }
-                        },
-                    )
-                }
-
+                // Yang menunggu keputusan host ditaruh paling atas supaya tidak terlewat.
                 // Pending join requests (host only)
                 if (isHost && pendingJoinRequests.isNotEmpty()) {
                     item {
@@ -447,6 +433,27 @@ fun ListenTogetherScreen(
                     }
                 }
 
+                item {
+                    ConnectedUsersSection(
+                        users = connectedUsers,
+                        isHost = isHost,
+                        currentUserId = currentUserIdValue,
+                        profiles = memberProfiles,
+                        ownEmoji = myAvatarEmoji,
+                        ownColor = myAvatarColor,
+                        ownBorder = if (myAvatarBorder > 0) myAvatarBorder.toString() else "",
+                        ownPfp = myAvatarPfp,
+                        ownLevel = myLevel.toString(),
+                        onEditProfile = { showProfileEditor = true },
+                        onUserClick = { clickedUserId, username ->
+                            if (isHost && clickedUserId != currentUserIdValue) {
+                                selectedUserForMenu = clickedUserId
+                                selectedUsername = username
+                            }
+                        },
+                    )
+                }
+
                 // List Request: usulan yang sudah disetujui host. Kelihatan
                 // host dan semua member, jadi pengusul tahu lagunya masuk.
                 if (acceptedSuggestions.isNotEmpty()) {
@@ -466,32 +473,38 @@ fun ListenTogetherScreen(
                     }
                 }
 
-                item { ChatPanel(messages = chatMessages, expanded = chatExpanded, onToggle = { chatExpanded = !chatExpanded }, input = chatInput, onInputChange = { chatInput = it }, onSend = { val m = chatInput.trim().take(RoomChatClient.MAX_CHAT_LENGTH); if (m.isNotBlank()) { listenTogetherManager.sendChatMessage(m); chatInput = "" } }, error = chatError, listState = chatListState, currentUserId = currentUserIdValue, profiles = memberProfiles) }
-                // Leave room button
                 item {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        TextButton(
-                            onClick = { listenTogetherManager.leaveRoom() },
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.logout),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.leave_room),
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
+                    ChatPanel(
+                        messages = chatMessages,
+                        expanded = chatExpanded,
+                        onToggle = { chatExpanded = !chatExpanded },
+                        input = chatInput,
+                        onInputChange = { chatInput = it },
+                        onSend = {
+                            val message = chatInput.trim().take(RoomChatClient.MAX_CHAT_LENGTH)
+                            if (message.isNotBlank()) {
+                                listenTogetherManager.sendChatMessage(message)
+                                chatInput = ""
+                            }
+                        },
+                        error = chatError,
+                        listState = chatListState,
+                        currentUserId = currentUserIdValue,
+                        profiles = memberProfiles,
+                    )
                 }
+            }
+
+            item {
+                SessionCard(
+                    connectionState = connectionState,
+                    canLeave = roomState != null,
+                    onConnect = { listenTogetherManager.connect() },
+                    onDisconnect = { listenTogetherManager.disconnect() },
+                    onReconnect = { listenTogetherManager.forceReconnect() },
+                    onOpenSettings = { navController.navigate("settings/integrations/listen_together") },
+                    onLeave = { listenTogetherManager.leaveRoom() },
+                )
             }
         } else {
             // Join/Create room section
@@ -556,13 +569,7 @@ fun ListenTogetherScreen(
             }
         }
 
-        if (isInRoom) {
-            item {
-                SettingsLinkCard(
-                    onClick = { navController.navigate("settings/integrations/listen_together") },
-                )
-            }
-        } else {
+        if (!isInRoom) {
             item {
                 ConnectionStatusRow(
                     connectionState = connectionState,
@@ -871,7 +878,7 @@ private fun ConnectionStatusRow(
 }
 
 @Composable
-private fun ConnectionStatusCard(
+private fun ConnectionStatusContent(
     connectionState: ConnectionState,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
@@ -908,7 +915,7 @@ private fun ConnectionStatusCard(
         }
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -932,7 +939,7 @@ private fun ConnectionStatusCard(
             }
         }
 
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(14.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -953,7 +960,7 @@ private fun ConnectionStatusCard(
         if (isOffline) {
             Button(
                 onClick = onConnect,
-                shape = RoundedCornerShape(12.dp),
+                shape = CircleShape,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             ) {
                 Text("Hubungkan", fontWeight = FontWeight.SemiBold)
@@ -977,86 +984,321 @@ private fun ConnectionStatusCard(
         }
     }
 }
+/** Wadah dasar semua kartu di dalam room, supaya sudut dan warnanya seragam. */
+@Composable
+private fun RoomCard(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = color,
+    ) {
+        Column(content = content)
+    }
+}
+
+@Composable
+private fun CountPill(count: Int) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun SectionTitle(
+    title: String,
+    count: Int,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        CountPill(count)
+    }
+}
+
+/** Kepala kartu yang bisa dilipat (List Request dan Obrolan). */
+@Composable
+private fun ExpandableHeader(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    count: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconTile(iconRes)
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (!expanded && subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (count > 0) {
+            Spacer(Modifier.width(8.dp))
+            CountPill(count)
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            painter = painterResource(if (expanded) R.drawable.expand_less else R.drawable.expand_more),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+@Composable
+private fun IconTile(
+    iconRes: Int,
+    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+) {
+    Box(
+        modifier =
+            Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(containerColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+/** Baris lagu dengan sampul, dipakai usulan yang menunggu maupun yang sudah diterima. */
+@Composable
+private fun TrackRow(
+    title: String,
+    subtitle: String,
+    thumbnail: String?,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.queue_music),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+            if (!thumbnail.isNullOrBlank()) {
+                AsyncImage(
+                    model = thumbnail,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectionBanner(
+    connectionState: ConnectionState,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onReconnect: () -> Unit,
+) {
+    RoomCard(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        ConnectionStatusContent(
+            connectionState = connectionState,
+            onConnect = onConnect,
+            onDisconnect = onDisconnect,
+            onReconnect = onReconnect,
+        )
+    }
+}
+
 @Composable
 private fun RoomStatusCard(
     roomCode: String,
     isHost: Boolean,
     context: Context,
 ) {
-    Column(
+    val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = contentColor,
     ) {
-        Text(
-            text = stringResource(R.string.room_code),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = roomCode,
-            style = MaterialTheme.typography.displaySmall,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 4.sp,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-        ) {
-            Text(
-                text =
-                    if (isHost) {
-                        stringResource(R.string.listen_together_you_are_host)
-                    } else {
-                        stringResource(R.string.listen_together_you_are_guest)
-                    },
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-        }
-
-        if (isHost) {
-            Spacer(modifier = Modifier.height(16.dp))
+        Column(modifier = Modifier.padding(20.dp)) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(
-                    onClick = { shareRoomInvite(context, roomCode) },
-                    shape = RoundedCornerShape(12.dp),
+                Text(
+                    text = stringResource(R.string.room_code),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = contentColor.copy(alpha = 0.12f),
+                    contentColor = contentColor,
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.share),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.share))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(if (isHost) R.drawable.crown else R.drawable.person),
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text =
+                                if (isHost) {
+                                    stringResource(R.string.listen_together_you_are_host)
+                                } else {
+                                    stringResource(R.string.listen_together_you_are_guest)
+                                },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
+            }
 
-                OutlinedButton(
-                    onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        val clip = android.content.ClipData.newPlainText("Room Code", roomCode)
-                        clipboard.setPrimaryClip(clip)
-                        Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
-                    },
-                    shape = RoundedCornerShape(12.dp),
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = roomCode,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.12.em,
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = 42.sp),
+                style = MaterialTheme.typography.displaySmall,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (isHost) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.content_copy),
-                        contentDescription = stringResource(R.string.copy_code),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.copy_code))
+                    Button(
+                        onClick = { shareRoomInvite(context, roomCode) },
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.share),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.share), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+
+                    Button(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            val clip = android.content.ClipData.newPlainText("Room Code", roomCode)
+                            clipboard.setPrimaryClip(clip)
+                            Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
+                        },
+                        shape = CircleShape,
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = contentColor.copy(alpha = 0.12f),
+                                contentColor = contentColor,
+                            ),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.content_copy),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.copy_code), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
                 }
             }
         }
@@ -1077,43 +1319,68 @@ private fun ConnectedUsersSection(
     onEditProfile: () -> Unit,
     onUserClick: (String, String) -> Unit,
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "${stringResource(R.string.connected_users)} (${users.size})",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+    RoomCard {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
+        ) {
+            SectionTitle(
+                title = stringResource(R.string.connected_users),
+                count = users.size,
                 modifier = Modifier.weight(1f),
             )
             MaterialIconButton(onClick = onEditProfile) {
-                Icon(painterResource(R.drawable.edit), null, modifier = Modifier.size(18.dp))
+                Icon(
+                    painter = painterResource(R.drawable.edit),
+                    contentDescription = "Ubah profil",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
-        Spacer(modifier = Modifier.height(12.dp))
 
         Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp),
         ) {
-            users.forEach { user ->
-                val profile = profiles[user.userId]
-                UserAvatar(
-                    user = user,
-                    isCurrentUser = user.userId == currentUserId,
-                    isClickable = isHost && user.userId != currentUserId,
-                    emoji = profile?.emoji ?: if (user.userId == currentUserId) ownEmoji else "",
-                    colorHex = profile?.color ?: if (user.userId == currentUserId) ownColor else "",
-                    border = profile?.border ?: if (user.userId == currentUserId) ownBorder else "",
-                    pfp = profile?.pfp ?: if (user.userId == currentUserId) ownPfp else "",
-                    level = profile?.level ?: if (user.userId == currentUserId) ownLevel else "",
-                    onClick = { onUserClick(user.userId, user.username) },
-                )
+            Row(
+                modifier =
+                    Modifier
+                        .weight(1f, fill = false)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                users.forEach { user ->
+                    val profile = profiles[user.userId]
+                    UserAvatar(
+                        user = user,
+                        isCurrentUser = user.userId == currentUserId,
+                        isClickable = isHost && user.userId != currentUserId,
+                        emoji = profile?.emoji ?: if (user.userId == currentUserId) ownEmoji else "",
+                        colorHex = profile?.color ?: if (user.userId == currentUserId) ownColor else "",
+                        border = profile?.border ?: if (user.userId == currentUserId) ownBorder else "",
+                        pfp = profile?.pfp ?: if (user.userId == currentUserId) ownPfp else "",
+                        level = profile?.level ?: if (user.userId == currentUserId) ownLevel else "",
+                        onClick = { onUserClick(user.userId, user.username) },
+                    )
+                }
+            }
+
+            if (isHost && users.size == 1) {
+                Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                    Text(
+                        text = "Belum ada teman",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Bagikan kodenya supaya mereka bisa ikut dengar.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -1135,30 +1402,18 @@ private fun UserAvatar(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier =
             Modifier
-                .width(72.dp)
-                .clickable(enabled = isClickable, onClick = onClick),
+                .width(96.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(enabled = isClickable, onClick = onClick)
+                .padding(vertical = 4.dp),
     ) {
-        // Angka level di atas avatar; level tidak valid tampil sebagai label khusus.
-        displayLevel(level)?.let { text ->
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color =
-                    if (isValidLevel(level)) {
-                        tierForLevel(level.toIntOrNull() ?: 1).accent
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-        }
-
+        // Ukuran tetap: avatar dengan dan tanpa border tetap sejajar.
         Box(
+            modifier = Modifier.size(88.dp),
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                modifier = Modifier.size(56.dp),
+                modifier = Modifier.size(68.dp),
                 shape = CircleShape,
                 color =
                     if (colorHex.isNotBlank()) {
@@ -1178,12 +1433,12 @@ private fun UserAvatar(
                     if (emoji.isNotBlank()) {
                         Text(
                             text = emoji,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.headlineMedium,
                         )
                     } else {
                         Text(
                             text = user.username.take(1).uppercase(),
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             color =
                                 when {
@@ -1204,7 +1459,7 @@ private fun UserAvatar(
                     contentScale = ContentScale.Crop,
                     modifier =
                         Modifier
-                            .size(56.dp)
+                            .size(68.dp)
                             .clip(CircleShape),
                 )
             }
@@ -1217,7 +1472,7 @@ private fun UserAvatar(
                     Image(
                         painter = painterResource(borderRes),
                         contentDescription = null,
-                        modifier = Modifier.size(72.dp),
+                        modifier = Modifier.size(88.dp),
                     )
                 }
             }
@@ -1227,8 +1482,8 @@ private fun UserAvatar(
                     modifier =
                         Modifier
                             .align(Alignment.BottomEnd)
-                            .offset(x = 4.dp, y = 4.dp)
-                            .size(20.dp),
+                            .padding(4.dp)
+                            .size(24.dp),
                     shape = CircleShape,
                     color = if (user.isHost) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                 ) {
@@ -1242,51 +1497,60 @@ private fun UserAvatar(
                                     if (user.isHost) R.drawable.crown else R.drawable.person,
                                 ),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(12.dp),
+                            tint = if (user.isHost) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondary,
+                            modifier = Modifier.size(14.dp),
                         )
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
-        // Badge tier kecil di kiri nama (16dp); sembunyi kalau level belum diketahui.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            level.takeIf { isValidLevel(it) }?.toIntOrNull()?.let { lvl ->
-                Image(
-                    painter = painterResource(tierForLevel(lvl).badgeRes),
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
+        Text(
+            text = user.username,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = if (isCurrentUser) FontWeight.Bold else FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        )
+
+        // Badge tier + angka level; sembunyi kalau level belum diketahui, dan
+        // level tidak valid tampil sebagai label khusus.
+        displayLevel(level)?.let { text ->
+            val validLevel = level.takeIf { isValidLevel(it) }?.toIntOrNull()
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+            ) {
+                validLevel?.let { lvl ->
+                    Image(
+                        painter = painterResource(tierForLevel(lvl).badgeRes),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Text(
+                    text = if (validLevel != null) "Lv $text" else text,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color =
+                        validLevel?.let { tierForLevel(it).accent }
+                            ?: MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
                 )
             }
-            Text(
-                text = user.username,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isCurrentUser) FontWeight.Bold else FontWeight.Medium,
-                color = if (user.isHost) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
         }
 
-        if (user.isHost) {
+        if (user.isHost || isCurrentUser) {
             Text(
-                text = stringResource(R.string.host_label),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-            )
-        } else if (isCurrentUser) {
-            Text(
-                text = stringResource(R.string.you_label),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f),
+                text = stringResource(if (user.isHost) R.string.host_label else R.string.you_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (user.isHost) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
             )
         }
     }
@@ -1298,60 +1562,46 @@ private fun PendingJoinRequestsSection(
     onApprove: (String) -> Unit,
     onReject: (String) -> Unit,
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text = stringResource(R.string.listen_together_join_requests),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
+    RoomCard(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        SectionTitle(
+            title = stringResource(R.string.listen_together_join_requests),
+            count = requests.size,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
         )
-        Spacer(modifier = Modifier.height(4.dp))
 
-        requests.forEachIndexed { index, request ->
-            if (index > 0) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            }
+        requests.forEach { request ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                Surface(
-                    modifier = Modifier.size(40.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
+                Box(
+                    modifier =
+                        Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        Text(
-                            text = request.username.take(1).uppercase(),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
+                    Text(
+                        text = request.username.take(1).uppercase(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(14.dp))
                 Text(
                     text = request.username,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                MaterialIconButton(onClick = { onApprove(request.userId) }) {
-                    Icon(
-                        painter = painterResource(R.drawable.check),
-                        contentDescription = stringResource(R.string.approve),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
                 MaterialIconButton(onClick = { onReject(request.userId) }) {
                     Icon(
                         painter = painterResource(R.drawable.close),
@@ -1360,8 +1610,17 @@ private fun PendingJoinRequestsSection(
                         modifier = Modifier.size(24.dp),
                     )
                 }
+                Spacer(Modifier.width(4.dp))
+                FilledIconButton(onClick = { onApprove(request.userId) }) {
+                    Icon(
+                        painter = painterResource(R.drawable.check),
+                        contentDescription = stringResource(R.string.approve),
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
             }
         }
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -1371,87 +1630,57 @@ private fun PendingSuggestionsSection(
     onApprove: (String) -> Unit,
     onReject: (String) -> Unit,
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text = "Usulan lagu",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
+    RoomCard(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        SectionTitle(
+            title = "Usulan lagu",
+            count = suggestions.size,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
         )
-        Spacer(modifier = Modifier.height(4.dp))
 
         suggestions.forEachIndexed { index, suggestion ->
             if (index > 0) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
             }
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.queue_music),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = suggestion.trackInfo.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = "Dari ${suggestion.fromUsername}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                TrackRow(
+                    title = suggestion.trackInfo.title,
+                    subtitle = "Dari ${suggestion.fromUsername}",
+                    thumbnail = suggestion.trackInfo.thumbnail,
+                )
+                Spacer(Modifier.height(12.dp))
                 // Tombol berlabel: ikon saja bikin host bingung mana yang
                 // "setujui" dan mana yang "tolak".
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TextButton(onClick = { onReject(suggestion.suggestionId) }) {
-                        Icon(
-                            painter = painterResource(R.drawable.close),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Tolak", color = MaterialTheme.colorScheme.error)
+                    FilledTonalButton(
+                        onClick = { onReject(suggestion.suggestionId) },
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.reject), maxLines = 1)
                     }
-                    Spacer(Modifier.width(8.dp))
-                    FilledTonalButton(onClick = { onApprove(suggestion.suggestionId) }) {
+                    Button(
+                        onClick = { onApprove(suggestion.suggestionId) },
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
                         Icon(
                             painter = painterResource(R.drawable.check),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Setujui")
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.approve), fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
             }
         }
+        Spacer(Modifier.height(4.dp))
     }
 }
 
@@ -1462,91 +1691,32 @@ private fun AcceptedSuggestionsSection(
     onToggle: () -> Unit,
 ) {
     // List Request dilipat seperti panel Obrolan: cuma header + jumlah
-    // yang kelihatan, daftar lagunya baru muncul kalau dipencet —
+    // yang kelihatan, daftar lagunya baru muncul kalau dipencet,
     // supaya layar room nggak memanjang ke bawah kalau request banyak.
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.queue_music),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "List Request",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    "${suggestions.size}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    painter = painterResource(if (expanded) R.drawable.expand_less else R.drawable.expand_more),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
+    RoomCard {
+        ExpandableHeader(
+            iconRes = R.drawable.queue_music,
+            title = "List Request",
+            subtitle = suggestions.lastOrNull()?.track?.title.orEmpty(),
+            count = suggestions.size,
+            expanded = expanded,
+            onToggle = onToggle,
+        )
+        if (expanded) {
+            suggestions.forEach { suggestion ->
+                TrackRow(
+                    title = suggestion.track.title,
+                    subtitle =
+                        if (suggestion.fromUsername.isNotBlank()) {
+                            "${suggestion.track.artist} • Dari ${suggestion.fromUsername}"
+                        } else {
+                            suggestion.track.artist
+                        },
+                    thumbnail = suggestion.track.thumbnail,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            if (expanded) {
-                Spacer(modifier = Modifier.height(12.dp))
-                suggestions.forEachIndexed { index, suggestion ->
-                    if (index > 0) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 10.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.check),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = suggestion.track.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val byline =
-                                if (suggestion.fromUsername.isNotBlank()) {
-                                    "${suggestion.track.artist} • Dari ${suggestion.fromUsername}"
-                                } else {
-                                    suggestion.track.artist
-                                }
-                            if (byline.isNotBlank()) {
-                                Text(
-                                    text = byline,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -1815,96 +1985,255 @@ private fun HostJoinTab(
         )
     }
 }
+/** Urusan sesi di satu kartu: status koneksi, pengaturan, lalu keluar paling bawah. */
 @Composable
-private fun SettingsLinkCard(onClick: () -> Unit) {
+private fun SessionCard(
+    connectionState: ConnectionState,
+    canLeave: Boolean,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onReconnect: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onLeave: () -> Unit,
+) {
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+
+    RoomCard {
+        if (connectionState == ConnectionState.CONNECTED) {
+            ConnectionStatusContent(
+                connectionState = connectionState,
+                onConnect = onConnect,
+                onDisconnect = onDisconnect,
+                onReconnect = onReconnect,
+            )
+            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+        SessionRow(
+            iconRes = R.drawable.settings,
+            title = stringResource(R.string.settings),
+            color = MaterialTheme.colorScheme.onSurface,
+            onClick = onOpenSettings,
+        )
+        if (canLeave) {
+            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+            SessionRow(
+                iconRes = R.drawable.logout,
+                title = stringResource(R.string.leave_room),
+                color = MaterialTheme.colorScheme.error,
+                onClick = onLeave,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SessionRow(
+    iconRes: Int,
+    title: String,
+    color: Color,
+    onClick: () -> Unit,
+) {
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(vertical = 4.dp),
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = painterResource(R.drawable.settings),
+            painter = painterResource(iconRes),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = color,
             modifier = Modifier.size(22.dp),
         )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.settings),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                text = stringResource(R.string.listen_together_settings_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Icon(
-            painter = painterResource(R.drawable.arrow_forward),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
+        Spacer(Modifier.width(16.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            color = color,
         )
     }
 }
 
-
 @Composable
-private fun ChatPanel(messages: List<RoomChatClient.ChatMessage>, expanded: Boolean, onToggle: () -> Unit, input: String, onInputChange: (String) -> Unit, onSend: () -> Unit, error: String?, listState: LazyListState, currentUserId: String, profiles: Map<String, RoomChatClient.UserProfile>) {
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle), verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.chat_bubble), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Obrolan", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(if (messages.isNotEmpty()) "${messages.size}" else "", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(6.dp))
-                Icon(painterResource(if (expanded) R.drawable.expand_less else R.drawable.expand_more), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
-            }
-            if (expanded) {
-                Spacer(Modifier.height(12.dp))
-                Box(modifier = Modifier.fillMaxWidth().height(if (messages.isEmpty()) 80.dp else 220.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(8.dp)) {
-                    if (messages.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Belum ada pesan", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    else LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
-                        items(messages) { msg -> val isMe = msg.senderId == currentUserId; val time = remember(msg.timestamp) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(msg.timestamp)) }; Row(Modifier.fillMaxWidth(), horizontalArrangement = if (isMe) Arrangement.End else Arrangement.Start) { Surface(shape = RoundedCornerShape(16.dp), color = if (isMe) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth(0.78f)) { Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { if (!isMe) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { profiles[msg.senderId]?.level?.takeIf { isValidLevel(it) }?.toIntOrNull()?.let { lvl -> Image(painter = painterResource(tierForLevel(lvl).badgeRes), contentDescription = null, modifier = Modifier.size(14.dp)) }; Text(msg.senderName, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary); displayLevel(profiles[msg.senderId]?.level.orEmpty())?.let { Text("($it)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFFFD54F)) } }; Text(msg.text, style = MaterialTheme.typography.bodyMedium); Text(time, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.End)) } } } }
+private fun ChatPanel(
+    messages: List<RoomChatClient.ChatMessage>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    input: String,
+    onInputChange: (String) -> Unit,
+    onSend: () -> Unit,
+    error: String?,
+    listState: LazyListState,
+    currentUserId: String,
+    profiles: Map<String, RoomChatClient.UserProfile>,
+) {
+    RoomCard {
+        ExpandableHeader(
+            iconRes = R.drawable.chat_bubble,
+            title = "Obrolan",
+            subtitle = messages.lastOrNull()?.let { "${it.senderName}: ${it.text}" } ?: "Belum ada pesan",
+            count = messages.size,
+            expanded = expanded,
+            onToggle = onToggle,
+        )
+        if (expanded) {
+            Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                if (messages.isEmpty()) {
+                    Text(
+                        text = "Belum ada pesan. Sapa teman-temanmu!",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth().height(260.dp),
+                    ) {
+                        items(messages) { message ->
+                            ChatBubble(
+                                message = message,
+                                isMe = message.senderId == currentUserId,
+                                senderLevel = profiles[message.senderId]?.level.orEmpty(),
+                            )
+                        }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    TextField(
                         value = input,
                         onValueChange = { onInputChange(it.take(RoomChatClient.MAX_CHAT_LENGTH)) },
                         placeholder = { Text("Ketik pesan...") },
                         singleLine = true,
-                        shape = RoundedCornerShape(24.dp),
+                        shape = CircleShape,
+                        colors =
+                            TextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                            ),
                         modifier = Modifier.weight(1f),
-                        supportingText = {
-                            if (input.length >= RoomChatClient.MAX_CHAT_LENGTH) {
-                                Text(
-                                    "${input.length}/${RoomChatClient.MAX_CHAT_LENGTH}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        },
                     )
                     Spacer(Modifier.width(8.dp))
-                    androidx.compose.material3.FilledIconButton(onClick = onSend, enabled = input.isNotBlank()) { Icon(painterResource(R.drawable.send), contentDescription = "Kirim") }
+                    FilledIconButton(
+                        onClick = onSend,
+                        enabled = input.isNotBlank(),
+                        modifier = Modifier.size(52.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.send), contentDescription = "Kirim")
+                    }
+                }
+                if (input.length >= RoomChatClient.MAX_CHAT_LENGTH) {
+                    Text(
+                        text = "${input.length}/${RoomChatClient.MAX_CHAT_LENGTH}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(start = 16.dp, top = 6.dp),
+                    )
                 }
                 if (error != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(start = 16.dp, top = 6.dp),
+                    )
                 }
             }
         }
     }
 }
 
+@Composable
+private fun ChatBubble(
+    message: RoomChatClient.ChatMessage,
+    isMe: Boolean,
+    senderLevel: String,
+) {
+    val time =
+        remember(message.timestamp) {
+            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(message.timestamp))
+        }
+    val contentColor =
+        if (isMe) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = if (isMe) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Surface(
+            // Sudut kecil menunjuk ke sisi pengirim.
+            shape =
+                RoundedCornerShape(
+                    topStart = 20.dp,
+                    topEnd = 20.dp,
+                    bottomStart = if (isMe) 20.dp else 6.dp,
+                    bottomEnd = if (isMe) 6.dp else 20.dp,
+                ),
+            color =
+                if (isMe) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+            contentColor = contentColor,
+            modifier = Modifier.widthIn(max = 260.dp),
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                if (!isMe) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        senderLevel.takeIf { isValidLevel(it) }?.toIntOrNull()?.let { lvl ->
+                            Image(
+                                painter = painterResource(tierForLevel(lvl).badgeRes),
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                        Text(
+                            text = message.senderName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        displayLevel(senderLevel)?.let {
+                            Text(
+                                text = "($it)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFFFD54F),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                Text(message.text, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = time,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor.copy(alpha = 0.7f),
+                    modifier = Modifier.align(Alignment.End),
+                )
+            }
+        }
+    }
+}
 
 /**
  * Satu pilihan di baris "Pilih border": frame 48dp + label level di bawahnya.
@@ -2331,35 +2660,41 @@ private fun UserActionDialog(
 
 @Composable
 private fun SuggestSongCard(onClick: () -> Unit) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.queue_music),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text("Usulkan lagu", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Text(
-                "Cari lagu, lalu kirim ke host untuk disetujui",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    RoomCard {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onClick)
+                    .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconTile(
+                iconRes = R.drawable.add,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Usulkan lagu",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Cari lagu, lalu kirim ke host untuk disetujui",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                painter = painterResource(R.drawable.arrow_forward),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
             )
         }
-        Icon(
-            painter = painterResource(R.drawable.arrow_forward),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
     }
 }
 
